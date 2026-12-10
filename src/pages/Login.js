@@ -81,6 +81,8 @@ export default function Login () {
           if (data.passwordChangeRequired) {
             setLoginEmail(user.username || '')
             setChangeToken(data.changeToken)
+          } else if (data.accountInactive) {
+            setIsLogin('inactive')
           } else if (!data.status) {
 
             setIsLogin(false)
@@ -166,6 +168,10 @@ durante Japi</li>
               {
                 isLogin === 'expired' &&
                 <div className="alert alert-warning" role="alert">El tiempo para crear la contraseña expiró. Vuelve a iniciar sesión.</div>
+              }
+              {
+                isLogin === 'inactive' &&
+                <div className="alert alert-warning" role="alert">Tu cuenta está desactivada. Contacta al administrador de SELB.</div>
               }
               {
                 isLogin === 'blocked' &&

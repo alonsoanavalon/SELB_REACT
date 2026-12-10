@@ -67,6 +67,19 @@ describe('Login', () => {
     expect(await screen.findByText(/Demasiados intentos fallidos/)).toBeInTheDocument();
   });
 
+  test('tells an inactive account it is disabled, without entering', async () => {
+    axios.post.mockResolvedValue({ data: { status: false, accountInactive: true } });
+    render(<Login />);
+
+    submit('user@example.test', 'secret');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Tu cuenta está desactivada. Contacta al administrador de SELB.');
+    expect(alert).not.toHaveTextContent('Correo o contraseña incorrectos');
+    expect(window.localStorage.getItem('selbToken')).toBeNull();
+    expect(window.location.href).toBe('');
+  });
+
   test('a flagged account creates its new password before entering', async () => {
     axios.post
       .mockResolvedValueOnce({ data: { status: false, passwordChangeRequired: true, changeToken: 'permit-1' } })

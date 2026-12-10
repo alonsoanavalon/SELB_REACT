@@ -85,6 +85,18 @@ test('renders the filters and loads the summary', async () => {
   expect(getEvaluatorTestsSummary).toHaveBeenCalledWith({})
 })
 
+test('marks inactive evaluators but keeps them in the summary', async () => {
+  getEvaluatorTestsSummary.mockResolvedValue({
+    data: [summaryRow, { ...summaryRow, evaluatorId: 9, name: 'Ina', surname: 'Dos', active: 0 }],
+    meta: { total: 2 },
+    error: null,
+  })
+  render(<EvaluatorTestsPanel studies={studies} schools={schools} />)
+
+  expect(await screen.findByText('Ina Dos (inactiva)')).toBeInTheDocument()
+  expect(screen.getByText('Eva Uno')).toBeInTheDocument()
+})
+
 test('sends only the filled filters, enables moments for a study and clears them', async () => {
   render(<EvaluatorTestsPanel studies={studies} schools={schools} />)
   await screen.findByText('Eva Uno')

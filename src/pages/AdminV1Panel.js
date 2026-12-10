@@ -18,6 +18,7 @@ import {
   listStudents,
   listUsers,
   resetUserPassword,
+  setUserActive,
   updateCourse,
   updateMoment,
   updateSchool,
@@ -308,6 +309,7 @@ function AdminV1Panel() {
   const [selectedCourseId, setSelectedCourseId] = useState(null)
   const [students, setStudents] = useState([])
   const [users, setUsers] = useState([])
+  const [userActiveFilter, setUserActiveFilter] = useState('all')
   const [assignations, setAssignations] = useState([])
   const [instruments, setInstruments] = useState([])
   const [studyForm, setStudyForm] = useState(initialStudyForm)
@@ -995,6 +997,39 @@ function AdminV1Panel() {
       setFeedback({
         type: 'danger',
         message: extractErrorMessage(error, 'No fue posible guardar el usuario.'),
+      })
+    }
+  }
+
+  const handleToggleUserActive = async user => {
+    const nextActive = user.active === false
+    if (
+      !nextActive &&
+      !window.confirm('La cuenta no podrá ingresar. Sus tests seguirán en reportes.')
+    ) {
+      return
+    }
+
+    setFeedback({ type: null, message: '' })
+
+    try {
+      const response = await setUserActive(user.id, nextActive)
+      const updated = response && response.data ? response.data : null
+      setUsers(current =>
+        current.map(item =>
+          item.id === user.id ? { ...item, active: updated ? updated.active : nextActive } : item
+        )
+      )
+      setFeedback({
+        type: 'success',
+        message: nextActive
+          ? `Cuenta #${user.id} activada.`
+          : `Cuenta #${user.id} desactivada.`,
+      })
+    } catch (error) {
+      setFeedback({
+        type: 'danger',
+        message: extractErrorMessage(error, 'No fue posible cambiar el estado de la cuenta.'),
       })
     }
   }
@@ -2078,6 +2113,22 @@ function AdminV1Panel() {
               </div>
             </form>
 
+            <div className="d-flex align-items-center gap-2 mb-2">
+              <label className="form-label m-0" htmlFor="user-active-filter">
+                Estado
+              </label>
+              <select
+                id="user-active-filter"
+                className="form-select form-select-sm w-auto"
+                value={userActiveFilter}
+                onChange={event => setUserActiveFilter(event.target.value)}
+              >
+                <option value="all">Todas</option>
+                <option value="active">Activas</option>
+                <option value="inactive">Inactivas</option>
+              </select>
+            </div>
+
             {isLoadingUsers ? (
               <p className="text-muted">Cargando usuarios...</p>
             ) : (
@@ -2090,17 +2141,31 @@ function AdminV1Panel() {
                       <th>Nombre</th>
                       <th>Rol</th>
                       <th>RUT</th>
+                      <th>Estado</th>
                       <th className="text-end">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {users.map(user => (
+                    {users
+                      .filter(
+                        user =>
+                          userActiveFilter === 'all' ||
+                          (userActiveFilter === 'active') === (user.active !== false)
+                      )
+                      .map(user => (
                       <tr key={user.id}>
                         <td>{user.id}</td>
                         <td>{user.email}</td>
                         <td>{`${user.name || ''} ${user.surname || ''}`.trim()}</td>
                         <td>{user.role || '-'}</td>
                         <td>{user.rut || '-'}</td>
+                        <td>
+                          {user.active === false ? (
+                            <span className="badge bg-secondary">Inactiva</span>
+                          ) : (
+                            <span className="badge bg-success">Activa</span>
+                          )}
+                        </td>
                         <td className="text-end">
                           <div className="btn-group btn-group-sm">
                             <button className="btn btn-outline-primary" type="button" onClick={() => startUserEdit(user)}>
@@ -2113,13 +2178,22 @@ function AdminV1Panel() {
                             >
                               Reset password
                             </button>
+                            <button
+                              className={
+                                user.active === false ? 'btn btn-outline-success' : 'btn btn-outline-danger'
+                              }
+                              type="button"
+                              onClick={() => handleToggleUserActive(user)}
+                            >
+                              {user.active === false ? 'Activar' : 'Desactivar'}
+                            </button>
                           </div>
                         </td>
                       </tr>
                     ))}
                     {users.length === 0 ? (
                       <tr>
-                        <td colSpan="6" className="text-muted">
+                        <td colSpan="7" className="text-muted">
                           Sin usuarios disponibles.
                         </td>
                       </tr>

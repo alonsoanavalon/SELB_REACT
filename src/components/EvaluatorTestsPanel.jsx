@@ -286,7 +286,10 @@ function EvaluatorTestsPanel({ studies = [], schools = [] }) {
               <tbody>
                 {summary.map(row => (
                   <tr key={row.evaluatorId}>
-                    <td>{formatPersonName(row)}</td>
+                    <td>
+                      {formatPersonName(row)}
+                      {Number(row.active) === 0 ? ' (inactiva)' : ''}
+                    </td>
                     <td>{row.email}</td>
                     <td>{row.role}</td>
                     <td>{row.tests}</td>
