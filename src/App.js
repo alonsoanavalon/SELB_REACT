@@ -19,6 +19,7 @@ import Aside from './components/Aside'
 import Login from './pages/Login';
 import Navbar from './components/Navbar'
 import NavBarJapi from './components/NavbarJapi';
+import PendingSendPrompt from './components/PendingSendPrompt';
 import StudentList from './pages/StudentList'
 import TejasLee from './pages/TejasLee';
 import Calculo from './pages/Calculo';
@@ -625,6 +626,7 @@ function App() {
                   <Navbar />
 
                   <Aside />
+                  <PendingSendPrompt />
                 </Fragment>
                 <Routes>
 

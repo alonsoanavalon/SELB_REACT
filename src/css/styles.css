@@ -2741,3 +2741,69 @@ input[type=number] {
   text-align: center;
   color: #444;
 }
+
+/* Study of the tablet, pending tests and connection (header of the evaluation app) */
+.study-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  color: #fff;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+.study-badge__name {
+  font-weight: 700;
+}
+.study-badge__name--missing {
+  color: #ffe08a;
+}
+.study-badge__change {
+  background: transparent;
+  border: 1px solid #fff;
+  border-radius: 4px;
+  color: #fff;
+  padding: 0.1rem 0.5rem;
+}
+.study-badge__status.is-offline {
+  color: #ffe08a;
+}
+.study-selector__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.study-selector {
+  width: min(92vw, 28rem);
+  padding: 1.5rem;
+  border-radius: 8px;
+  background: #fff;
+  color: #222;
+}
+.study-selector__title {
+  margin-bottom: 1rem;
+  font-size: 1.25rem;
+}
+.study-selector__field {
+  display: block;
+  width: 100%;
+}
+.study-selector__field span {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+.study-selector__field select {
+  width: 100%;
+  padding: 0.5rem;
+}
+.study-selector__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}

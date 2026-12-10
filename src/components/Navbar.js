@@ -5,6 +5,7 @@ import { get, set } from 'idb-keyval';
 import {  useLocation } from 'react-router-dom';
 
 import { ROLES } from './constants';
+import StudyBadge from './StudyBadge';
 
 export default function NavBar() {
 
@@ -133,7 +134,9 @@ export default function NavBar() {
                                         <span className="hamburger-inner"></span>
                                     </span>
                                     </button>
-                
+
+                                    <StudyBadge />
+
                                     <div className='selb-icon-wrapper'>
                                        {
                                        showReload && <svg onClick={reloadPage} id="refresh-icon" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">

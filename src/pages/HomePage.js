@@ -3,7 +3,8 @@ import { get, set } from 'idb-keyval';
 import Swal from 'sweetalert2';
 import DashboardHome from '../components/DashboardHome';
 import { DASHBOARD_SUMMARY_KEY } from '../services/dashboardSummary';
-import { SESSION_EXPIRED_MESSAGE, authHeaders } from '../services/session';
+import { countPending, describeResult, sendPending } from '../services/pendingTests';
+import { OPEN_STUDY_SELECTOR_EVENT, readSelectedStudy } from '../services/studySelection';
 
 const CATALOG_KEYS = ['schools', 'courses', 'students', 'instruments'];
 
@@ -110,108 +111,45 @@ export default function HomePage() {
   }, []);
 
   async function sendNewInstrument() {
-    const tests = await get('completedTests');
-    if (!Array.isArray(tests) || tests.length === 0) return;
+    const total = await countPending();
+    if (total === 0) return;
 
-    const activeStudies = await get('studies/active');
-    const options = {};
-    if (Array.isArray(activeStudies)) {
-      activeStudies.forEach((study) => {
-        options[study.id] = study.name;
-      });
+    // The study is the one stored on the tablet; without it the selector opens.
+    const user = await get('userData');
+    const study = await readSelectedStudy(user && user.id);
+    if (!study) {
+      window.dispatchEvent(new Event(OPEN_STUDY_SELECTOR_EVENT));
+      return;
     }
 
-    const { value: studyId } = await Swal.fire({
-      title: 'Selecciona un estudio',
-      input: 'select',
-      inputOptions: options,
-      inputPlaceholder: 'Selecciona un estudio',
-      showCancelButton: true,
-      inputValidator: (value) =>
-        value !== '' ? undefined : 'Necesitas seleccionar un estudio',
-    });
-
-    if (!studyId) return;
-
-    const result = await Swal.fire({
-      inputAttributes: { autocapitalize: 'off' },
+    const confirmation = await Swal.fire({
+      icon: 'question',
+      title: '¿Deseas enviar los test?',
+      text: `Se enviarán ${total} ${total === 1 ? 'test' : 'tests'} al estudio ${study.name} (${study.year}).`,
       showCancelButton: true,
       cancelButtonText: 'Cancelar',
       cancelButtonColor: '#cc4846',
       confirmButtonColor: '#1674d8',
+      confirmButtonText: 'Enviar ahora',
       allowOutsideClick: false,
-      confirmButtonText: '¿Deseas enviar los test?',
       showLoaderOnConfirm: true,
-      preConfirm: async () => {
-        const batchSize = 30;
-        let start = 0;
-        let end = Math.min(batchSize, tests.length);
-        let updatedCounter = 0;
-        let createdCounter = 0;
-
-        while (start < tests.length) {
-          const response = await fetch(
-            `${process.env.REACT_APP_API_URL}/newevaluation`,
-            {
-              method: 'POST',
-              credentials: 'include',
-              headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                studyId,
-                instruments: tests.slice(start, end),
-              }),
-            }
-          );
-
-          if (response.status === 401) {
-            Swal.showValidationMessage(SESSION_EXPIRED_MESSAGE);
-            return false;
-          }
-
-          if (!response.ok) {
-            Swal.showValidationMessage(
-              `Ha ocurrido un error en el envío de datos desde el dispositivo: ${response.statusText}`
-            );
-            return false;
-          }
-
-          const batchResult = await response.json();
-          updatedCounter += batchResult.updatedCounter;
-          createdCounter += batchResult.createdCounter;
-          start = end;
-          end = Math.min(end + batchSize, tests.length);
-        }
-
-        return {
-          updatedCounter,
-          createdCounter,
-          instrumentsLength: tests.length,
-        };
-      },
+      preConfirm: () => sendPending(),
     });
 
-    if (!result.isConfirmed || !result.value) return;
+    if (!confirmation.isConfirmed || !confirmation.value) return;
 
-    const confirmation = await Swal.fire({
-      showCancelButton: false,
+    const result = confirmation.value;
+    const { icon, title, text } = describeResult(result);
+    await Swal.fire({
+      icon,
+      title,
+      html: `${text}<p>Las evaluaciones registradas a tu nombre corresponden al evaluador original, no necesariamente al último envío.</p><p>En caso de inconsistencias, descarga tu <a href="/respaldo">respaldo</a> y comunícate con el administrador.</p>`,
       confirmButtonColor: '#E6BB34',
-      showConfirmButton: true,
-      allowOutsideClick: false,
       confirmButtonText: 'Finalizar',
-      title: 'Los test han sido enviados correctamente',
-      html: `<b>Total enviados</b>: ${result.value.instrumentsLength}
-        <br><b>Ingresados</b>: ${result.value.createdCounter}
-        <br><b>Actualizados</b>: ${result.value.updatedCounter}
-        <br><br>
-        <p>Las evaluaciones registradas a tu nombre corresponden al evaluador original, no necesariamente al último envío.</p>
-        <p>En caso de inconsistencias, descarga tu <a href="/respaldo">respaldo</a> y comunícate con el administrador.</p>`,
     });
 
-    if (confirmation.isConfirmed) {
-      await set('completedTests', []);
-      setPendingTests([]);
-      window.location.pathname = '/';
-    }
+    const remaining = await get('completedTests');
+    setPendingTests(Array.isArray(remaining) ? remaining : []);
   }
 
   return (
