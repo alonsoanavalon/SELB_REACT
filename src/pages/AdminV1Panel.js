@@ -27,6 +27,7 @@ import {
   updateUser,
 } from '../services/adminV1Api'
 import EvaluatorTestsPanel from '../components/EvaluatorTestsPanel'
+import NotificationRecipientsPanel from '../components/NotificationRecipientsPanel'
 import { ROLES } from '../components/constants'
 import { authHeaders } from '../services/session'
 
@@ -1283,6 +1284,12 @@ function AdminV1Panel() {
         >
           Tests por evaluador
         </button>
+        <button
+          className={moduleButtonClass('notifications')}
+          onClick={() => setActiveModule('notifications')}
+        >
+          Avisos por correo
+        </button>
       </div>
 
       {feedback.type ? (
@@ -2409,6 +2416,8 @@ function AdminV1Panel() {
       {activeModule === 'evaluatorTests' ? (
         <EvaluatorTestsPanel studies={studies} schools={schools} />
       ) : null}
+
+      {activeModule === 'notifications' ? <NotificationRecipientsPanel /> : null}
     </section>
   )
 }

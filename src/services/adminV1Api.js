@@ -222,3 +222,37 @@ export const listEvaluatorTests = async filters => {
   const response = await axios.get(`${getBaseUrl()}/evaluator-tests`, withParams(filters))
   return response.data
 }
+
+// estudio-y-avisos S5 — destinatarios de los avisos por correo.
+const recipientsUrl = () => `${getBaseUrl()}/notification-recipients`
+
+export const listNotificationRecipients = async () => {
+  const response = await axios.get(recipientsUrl(), { withCredentials: true })
+  return response.data
+}
+
+export const addNotificationRecipient = async email => {
+  const response = await axios.post(recipientsUrl(), { email }, { withCredentials: true })
+  return response.data
+}
+
+export const setNotificationRecipientActive = async (recipientId, active) => {
+  const response = await axios.patch(
+    `${recipientsUrl()}/${recipientId}/active`,
+    { active },
+    { withCredentials: true }
+  )
+  return response.data
+}
+
+export const removeNotificationRecipient = async recipientId => {
+  const response = await axios.delete(`${recipientsUrl()}/${recipientId}`, {
+    withCredentials: true,
+  })
+  return response.data
+}
+
+export const sendNotificationTestEmail = async () => {
+  const response = await axios.post(`${recipientsUrl()}/test`, {}, { withCredentials: true })
+  return response.data
+}
