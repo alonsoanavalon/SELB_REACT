@@ -17,10 +17,11 @@ function renderAs(role) {
 }
 
 describe('Aside menu by role', () => {
-  test('Admin sees Datos and Ingresos', async () => {
+  test('Admin sees Datos, Ingresos and Administración', async () => {
     renderAs('Admin');
     expect(await screen.findByText('Datos')).toBeInTheDocument();
     expect(screen.getByText('Ingresos')).toBeInTheDocument();
+    expect(screen.getByText('Administración').closest('a')).toHaveAttribute('href', '/admin-v1');
   });
 
   test('Evaluator sees the evaluation menu without Datos or Ingresos', async () => {
@@ -32,6 +33,7 @@ describe('Aside menu by role', () => {
     }
     expect(screen.queryByText('Datos')).not.toBeInTheDocument();
     expect(screen.queryByText('Ingresos')).not.toBeInTheDocument();
+    expect(screen.queryByText('Administración')).not.toBeInTheDocument();
   });
 
   test('a role refreshed from the API updates the open menu', async () => {
