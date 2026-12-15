@@ -56,6 +56,7 @@ describe('sendPending', () => {
     const bodies = global.fetch.mock.calls.map(([, options]) => JSON.parse(options.body));
     expect(bodies.map((b) => b.instruments.length)).toEqual([30, 30, 5]);
     expect(bodies.every((b) => b.studyId === 2)).toBe(true);
+    expect(bodies.every((b) => b.acceptsPartial === true)).toBe(true);
     expect(global.fetch.mock.calls[0][0]).toMatch(/\/newevaluation$/);
     expect(global.fetch.mock.calls[0][1]).toMatchObject({ method: 'POST', credentials: 'include' });
     expect(store.completedTests).toEqual([]);

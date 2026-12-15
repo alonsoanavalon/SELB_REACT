@@ -60,7 +60,7 @@ async function postBatch(studyId, batch) {
       method: 'POST',
       credentials: 'include',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ studyId, instruments: batch }),
+      body: JSON.stringify({ studyId, instruments: batch, acceptsPartial: true }),
       signal: controller.signal,
     });
   } finally {
