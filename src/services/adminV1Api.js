@@ -142,6 +142,17 @@ export const patchUserStatus = async (userId, payload) => {
   return response.data
 }
 
+export const setUserStudy = async (userId, studyId) => {
+  const response = await axios.patch(
+    `${getBaseUrl()}/users/${userId}/study`,
+    { studyId },
+    {
+      withCredentials: true,
+    }
+  )
+  return response.data
+}
+
 export const setUserActive = async (userId, active) => {
   const response = await axios.patch(
     `${getBaseUrl()}/users/${userId}/active`,

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { get, set } from 'idb-keyval';
+import { authHeaders } from './session';
 
 // Study the tablet works with (estudio-y-avisos S2). It is kept in IndexedDB
 // next to the pending tests and belongs to the user who selected it.
@@ -60,6 +61,38 @@ export async function reconcileWithServer(userId, { online }) {
     const current = data && data.currentStudy;
     if (!current || !current.id) return null;
     return await saveSelectedStudy(userId, current);
+  } catch (_error) {
+    return null;
+  }
+}
+
+// Takes the study an admin assigned (or the one chosen on another tablet).
+// Pending tests keep the study they were taken with: the change waits until
+// they are sent. Returns { status: 'applied' | 'deferred', study } or null.
+// It uses fetch because the axios interceptor sends the user to the login page
+// on a 401, and this runs in the background while tests are being taken.
+export async function checkAssignedStudy(userId, { online, countPending }) {
+  const replaceable = async () => {
+    const [local, unsynced] = await Promise.all([readSelectedStudy(userId), get(STUDY_SYNC_KEY)]);
+    return local && !unsynced ? local : null;
+  };
+
+  try {
+    const before = online ? await replaceable() : null;
+    if (!before) return null;
+
+    const response = await fetch(apiUrl('/me'), { credentials: 'include', headers: authHeaders() });
+    if (!response.ok) return null;
+    const { currentStudy } = await response.json();
+    if (!currentStudy || !currentStudy.id) return null;
+
+    const pending = await countPending();
+    // The user may have chosen another study while the request was travelling.
+    const local = await replaceable();
+    if (!local || local.savedAt !== before.savedAt || Number(local.studyId) === Number(currentStudy.id)) return null;
+    if (pending > 0) return { status: 'deferred', study: currentStudy };
+
+    return { status: 'applied', study: await saveSelectedStudy(userId, currentStudy) };
   } catch (_error) {
     return null;
   }

@@ -6,6 +6,7 @@ import { PENDING_CHANGED_EVENT, countPending } from '../services/pendingTests';
 import {
   OPEN_STUDY_SELECTOR_EVENT,
   STUDY_CHANGED_EVENT,
+  checkAssignedStudy,
   loadActiveStudies,
   reconcileWithServer,
   readSelectedStudy,
@@ -14,6 +15,9 @@ import {
 } from '../services/studySelection';
 
 const PENDING_REFRESH_MS = 10000;
+const ASSIGNED_STUDY_CHECK_MS = 5 * 60 * 1000;
+
+const studyLabel = (study) => `${study.name} (${study.year})`;
 
 // Header badge of the evaluation app: study of the tablet, pending tests and
 // connection. It also holds the study gate: without a study of this user it
@@ -26,10 +30,23 @@ export default function StudyBadge() {
   const [selecting, setSelecting] = useState(false);
   const [pending, setPending] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
+  const [notice, setNotice] = useState(null);
   const userRef = useRef(null);
 
   const refreshPending = useCallback(async () => {
     setPending(await countPending());
+  }, []);
+
+  // The latest choice goes to the server first; then an assignment made by an
+  // admin is taken, unless there are tests waiting to be sent.
+  const syncStudy = useCallback(async () => {
+    if (!userRef.current) return;
+    const online = navigator.onLine;
+    await syncSelectedStudy({ online });
+    const result = await checkAssignedStudy(userRef.current, { online, countPending });
+    if (!result) return;
+    if (result.status === 'applied') setStudy(result.study);
+    setNotice(result);
   }, []);
 
   const openSelector = useCallback(async () => {
@@ -50,7 +67,7 @@ export default function StudyBadge() {
       if (local) {
         setStudy(local);
         setReady(true);
-        syncSelectedStudy({ online: navigator.onLine });
+        syncStudy();
       } else {
         setReady(true);
         const fromServer = await reconcileWithServer(user.id, { online: navigator.onLine });
@@ -69,8 +86,12 @@ export default function StudyBadge() {
 
     const handleOnline = () => {
       setOnline(true);
-      syncSelectedStudy({ online: true });
+      syncStudy();
       refreshPending();
+    };
+    const handlePendingChanged = async () => {
+      refreshPending();
+      if ((await countPending()) === 0) syncStudy();
     };
     const handleOffline = () => setOnline(false);
     const handleStudyChanged = async () => {
@@ -79,21 +100,23 @@ export default function StudyBadge() {
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    window.addEventListener(PENDING_CHANGED_EVENT, refreshPending);
+    window.addEventListener(PENDING_CHANGED_EVENT, handlePendingChanged);
     window.addEventListener(STUDY_CHANGED_EVENT, handleStudyChanged);
     window.addEventListener(OPEN_STUDY_SELECTOR_EVENT, openSelector);
     const timer = setInterval(refreshPending, PENDING_REFRESH_MS);
+    const studyTimer = setInterval(syncStudy, ASSIGNED_STUDY_CHECK_MS);
 
     return () => {
       active = false;
       clearInterval(timer);
+      clearInterval(studyTimer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      window.removeEventListener(PENDING_CHANGED_EVENT, refreshPending);
+      window.removeEventListener(PENDING_CHANGED_EVENT, handlePendingChanged);
       window.removeEventListener(STUDY_CHANGED_EVENT, handleStudyChanged);
       window.removeEventListener(OPEN_STUDY_SELECTOR_EVENT, openSelector);
     };
-  }, [refreshPending, openSelector]);
+  }, [refreshPending, openSelector, syncStudy]);
 
   async function handleChange() {
     const count = await countPending();
@@ -114,6 +137,7 @@ export default function StudyBadge() {
   async function handleSelect(chosen) {
     const saved = await saveSelectedStudy(userId, chosen, { pendingSync: true });
     setStudy(saved);
+    setNotice(null);
     setSelecting(false);
     syncSelectedStudy({ online: navigator.onLine });
   }
@@ -123,7 +147,7 @@ export default function StudyBadge() {
   return (
     <div className="study-badge">
       {study ? (
-        <span className="study-badge__name">{`Estudio: ${study.name} (${study.year})`}</span>
+        <span className="study-badge__name">{`Estudio: ${studyLabel(study)}`}</span>
       ) : (
         <span className="study-badge__name study-badge__name--missing">Sin estudio</span>
       )}
@@ -133,6 +157,18 @@ export default function StudyBadge() {
       <span className={`study-badge__status ${online ? 'is-online' : 'is-offline'}`}>
         {`${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} · ${online ? 'En línea' : 'Sin conexión'}`}
       </span>
+      {notice && (
+        <div className="study-badge__notice" role="status">
+          {notice.status === 'applied'
+            ? `Tu estudio cambió a ${studyLabel(notice.study)}.`
+            : `Te asignaron el estudio ${studyLabel(notice.study)}. Se aplicará cuando envíes tus tests pendientes.`}
+          {notice.status === 'applied' && (
+            <button type="button" className="study-badge__change" onClick={() => setNotice(null)}>
+              Entendido
+            </button>
+          )}
+        </div>
+      )}
       {selecting && (
         <StudySelector
           studies={studies}

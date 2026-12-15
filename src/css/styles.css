@@ -2768,6 +2768,14 @@ input[type=number] {
 .study-badge__status.is-offline {
   color: #ffe08a;
 }
+.study-badge__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  flex-basis: 100%;
+  color: #ffe08a;
+}
 .study-selector__backdrop {
   position: fixed;
   inset: 0;

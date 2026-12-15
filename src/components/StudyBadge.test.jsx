@@ -24,7 +24,16 @@ beforeEach(() => {
   axios.get.mockResolvedValue({ data: { currentStudy: null } });
   axios.post.mockResolvedValue({ data: { changed: true } });
   Swal.fire.mockReset();
+  serverStudy(null);
   Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
+});
+
+function serverStudy(currentStudy) {
+  global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ currentStudy }) }));
+}
+
+afterEach(() => {
+  delete global.fetch;
 });
 
 const stored = (userId, studyId = 2) => ({
@@ -122,5 +131,60 @@ describe('StudyBadge status and change', () => {
     fireEvent.click(await screen.findByText('Cambiar'));
     expect(await screen.findByText('Selecciona el estudio de esta tablet')).toBeInTheDocument();
     expect(Swal.fire).not.toHaveBeenCalled();
+  });
+});
+
+describe('study assigned by an admin', () => {
+  const assigned = { id: 1, name: 'Estudio 2025', year: '2025' };
+
+  test('without pending tests the tablet takes it and tells the user', async () => {
+    store.selectedStudy = stored(7);
+    serverStudy(assigned);
+    render(<StudyBadge />);
+    expect(await screen.findByText('Estudio: Estudio 2025 (2025)')).toBeInTheDocument();
+    expect(store.selectedStudy).toMatchObject({ userId: 7, studyId: 1 });
+    expect(screen.getByRole('status')).toHaveTextContent('Tu estudio cambió a Estudio 2025 (2025).');
+    expect(axios.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Entendido'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  test('pending tests keep their study until they are sent', async () => {
+    store.selectedStudy = stored(7);
+    store.completedTests = [[{}, {}], [{}, {}]];
+    serverStudy(assigned);
+    render(<StudyBadge />);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Te asignaron el estudio Estudio 2025 (2025). Se aplicará cuando envíes tus tests pendientes.'
+    );
+    expect(store.selectedStudy.studyId).toBe(2);
+
+    store.completedTests = [];
+    await act(async () => {
+      window.dispatchEvent(new Event('selb:pending-changed'));
+    });
+    expect(await screen.findByText('Estudio: Estudio 2025 (2025)')).toBeInTheDocument();
+    expect(store.selectedStudy.studyId).toBe(1);
+  });
+
+  test('a local choice the server does not know yet is not overwritten', async () => {
+    store.selectedStudy = stored(7);
+    store.selectedStudySync = true;
+    axios.post.mockRejectedValue(new Error('network'));
+    serverStudy(assigned);
+    render(<StudyBadge />);
+    expect(await screen.findByText('Estudio: Estudio 2026 (2026)')).toBeInTheDocument();
+    await act(async () => {});
+    expect(store.selectedStudy.studyId).toBe(2);
+  });
+
+  test('an expired session or an answer without study changes nothing', async () => {
+    store.selectedStudy = stored(7);
+    global.fetch = jest.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }));
+    render(<StudyBadge />);
+    expect(await screen.findByText('Estudio: Estudio 2026 (2026)')).toBeInTheDocument();
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    expect(store.selectedStudy.studyId).toBe(2);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

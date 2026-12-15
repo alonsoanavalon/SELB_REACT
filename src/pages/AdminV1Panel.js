@@ -19,6 +19,7 @@ import {
   listUsers,
   resetUserPassword,
   setUserActive,
+  setUserStudy,
   updateCourse,
   updateMoment,
   updateSchool,
@@ -28,6 +29,7 @@ import {
 } from '../services/adminV1Api'
 import EvaluatorTestsPanel from '../components/EvaluatorTestsPanel'
 import NotificationRecipientsPanel from '../components/NotificationRecipientsPanel'
+import UserStudySelect from '../components/UserStudySelect'
 import { ROLES } from '../components/constants'
 import { authHeaders } from '../services/session'
 
@@ -998,6 +1000,27 @@ function AdminV1Panel() {
       setFeedback({
         type: 'danger',
         message: extractErrorMessage(error, 'No fue posible guardar el usuario.'),
+      })
+    }
+  }
+
+  const handleAssignStudy = async (user, studyId) => {
+    setFeedback({ type: null, message: '' })
+
+    try {
+      const response = await setUserStudy(user.id, studyId)
+      const { currentStudy } = response.data
+      setUsers(current =>
+        current.map(item => (item.id === user.id ? { ...item, currentStudy } : item))
+      )
+      setFeedback({
+        type: 'success',
+        message: `Estudio de la cuenta #${user.id}: ${currentStudy.name} (${currentStudy.year}).`,
+      })
+    } catch (error) {
+      setFeedback({
+        type: 'danger',
+        message: extractErrorMessage(error, 'No fue posible asignar el estudio.'),
       })
     }
   }
@@ -2148,6 +2171,7 @@ function AdminV1Panel() {
                       <th>Nombre</th>
                       <th>Rol</th>
                       <th>RUT</th>
+                      <th>Estudio</th>
                       <th>Estado</th>
                       <th className="text-end">Acciones</th>
                     </tr>
@@ -2166,6 +2190,9 @@ function AdminV1Panel() {
                         <td>{`${user.name || ''} ${user.surname || ''}`.trim()}</td>
                         <td>{user.role || '-'}</td>
                         <td>{user.rut || '-'}</td>
+                        <td>
+                          <UserStudySelect user={user} studies={studies} onAssign={handleAssignStudy} />
+                        </td>
                         <td>
                           {user.active === false ? (
                             <span className="badge bg-secondary">Inactiva</span>
@@ -2200,7 +2227,7 @@ function AdminV1Panel() {
                     ))}
                     {users.length === 0 ? (
                       <tr>
-                        <td colSpan="7" className="text-muted">
+                        <td colSpan="8" className="text-muted">
                           Sin usuarios disponibles.
                         </td>
                       </tr>

@@ -6,6 +6,7 @@ import {
   sendNotificationTestEmail,
   setNotificationRecipientActive,
   setUserActive,
+  setUserStudy,
 } from './adminV1Api'
 
 jest.mock('axios')
@@ -26,6 +27,16 @@ test('setUserActive patches the account state and returns the API body', async (
     { withCredentials: true }
   )
   expect(result).toEqual({ data: { id: 7, active: false }, error: null })
+})
+
+test('setUserStudy patches the study of the user', async () => {
+  axios.patch.mockResolvedValue({ data: { data: { changed: true }, error: null } })
+  await setUserStudy(7, 2)
+  expect(axios.patch).toHaveBeenCalledWith(
+    'https://api.example.test/api/admin/v1/users/7/study',
+    { studyId: 2 },
+    { withCredentials: true }
+  )
 })
 
 describe('notification recipients', () => {
