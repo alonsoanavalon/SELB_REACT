@@ -4,9 +4,9 @@ import { get } from 'idb-keyval';
 import { useAlert } from 'react-alert';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
+import { buildReportFilename } from '../services/reportFilename';
 import '../css/reports.css';
 
-const FILE_NAMES = { 1: 'TejasLee', 2: 'Precalculo', 3: 'SDQ' };
 const multiSelectStrings = {
   selectAll: 'Todos',
   selectSomeItems: 'Seleccionar',
@@ -30,7 +30,7 @@ export default function Excel() {
   const [selectedSchools, setSelectedSchools] = useState([]);
   const [selectedYears, setSelectedYears] = useState([]);
   const [reportRows, setReportRows] = useState(null);
-  const [fileName, setFileName] = useState('instrument');
+  const [fileName, setFileName] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -123,6 +123,12 @@ export default function Excel() {
         alert.show('No se encontraron datos para los filtros seleccionados.', { type: 'info' });
         return;
       }
+      setFileName(buildReportFilename({
+        instrumentId: selectedInstrumentId,
+        instrument: instruments.find((item) => String(item.id) === selectedInstrumentId),
+        study: studies.find((item) => String(item.id) === selectedStudyId),
+        moment: moments.find((item) => String(item.id) === selectedMomentId),
+      }));
       setReportRows(response.data);
     } catch (_error) {
       alert.show('No fue posible generar el reporte. Intenta nuevamente.', { type: 'error' });
@@ -137,7 +143,7 @@ export default function Excel() {
     const worksheet = XLSX.utils.aoa_to_sheet(reportRows);
     worksheet['!freeze'] = { xSplit: 0, ySplit: 1 };
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Reporte');
-    XLSX.writeFile(workbook, `${fileName}.xlsx`);
+    XLSX.writeFile(workbook, fileName);
   };
 
   const reportCount = reportRows ? Math.max(reportRows.length - 1, 0) : 0;
@@ -180,7 +186,7 @@ export default function Excel() {
             </div>
             <div className="reports-field">
               <label htmlFor="report-instrument">Instrumento</label>
-              <select id="report-instrument" className="form-select" value={selectedInstrumentId} onChange={(event) => { setSelectedInstrumentId(event.target.value); setFileName(FILE_NAMES[event.target.value] || 'instrument'); setReportRows(null); }}>
+              <select id="report-instrument" className="form-select" value={selectedInstrumentId} onChange={(event) => { setSelectedInstrumentId(event.target.value); setReportRows(null); }}>
                 <option value="">Seleccionar instrumento</option>
                 {instruments.map((instrument) => <option key={instrument.id} value={instrument.id}>{instrument.name}</option>)}
                 <option value="100">Corsi (sin contar ejemplos)</option>
