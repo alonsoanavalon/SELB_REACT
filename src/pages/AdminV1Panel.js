@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import axios from 'axios'
 import * as XLSX from 'xlsx'
 import {
@@ -29,11 +29,28 @@ import {
 } from '../services/adminV1Api'
 import EvaluatorTestsPanel from '../components/EvaluatorTestsPanel'
 import NotificationRecipientsPanel from '../components/NotificationRecipientsPanel'
-import UserStudySelect from '../components/UserStudySelect'
+import AdminDrawer from '../components/admin/AdminDrawer'
+import AdminNav from '../components/admin/AdminNav'
+import AssignationsSection, { AssignationForm } from '../components/admin/AssignationsSection'
+import BackupSection from '../components/admin/BackupSection'
+import StructureSection, {
+  CourseForm,
+  SchoolForm,
+  StudentForm,
+  StudentImportForm,
+  courseName,
+} from '../components/admin/StructureSection'
+import StudiesSection, {
+  EditMomentForm,
+  OpenMomentForm,
+  StudyForm,
+} from '../components/admin/StudiesSection'
+import UsersSection, { UserForm } from '../components/admin/UsersSection'
 import { ROLES } from '../components/constants'
+import { OPEN_ENDED_DATE, knownOptions, numberMoments, personName } from '../services/adminPanel'
 import { authHeaders } from '../services/session'
+import '../css/admin.css'
 
-const DEFAULT_MOMENT_UNTIL = '2100-01-01'
 const DEFAULT_USER_ROLES = [ROLES.ADMIN, ROLES.EVALUATOR, ROLES.TEACHER, ROLES.PARENT]
 
 const initialStudyForm = {
@@ -44,7 +61,7 @@ const initialStudyForm = {
 
 const initialMomentForm = {
   begin: '',
-  until: DEFAULT_MOMENT_UNTIL,
+  until: OPEN_ENDED_DATE,
 }
 
 const initialSchoolForm = {
@@ -302,7 +319,10 @@ const loadAllPages = async (request, params = {}) => {
 }
 
 function AdminV1Panel() {
-  const [activeModule, setActiveModule] = useState('studies')
+  const [activeModule, setActiveModule] = useState('users')
+  const [drawer, setDrawer] = useState(null)
+  const [testsOwner, setTestsOwner] = useState(null)
+  const momentsRequest = useRef(0)
   const [studies, setStudies] = useState([])
   const [selectedStudyId, setSelectedStudyId] = useState(null)
   const [moments, setMoments] = useState([])
@@ -312,7 +332,6 @@ function AdminV1Panel() {
   const [selectedCourseId, setSelectedCourseId] = useState(null)
   const [students, setStudents] = useState([])
   const [users, setUsers] = useState([])
-  const [userActiveFilter, setUserActiveFilter] = useState('all')
   const [assignations, setAssignations] = useState([])
   const [instruments, setInstruments] = useState([])
   const [studyForm, setStudyForm] = useState(initialStudyForm)
@@ -386,16 +405,6 @@ function AdminV1Panel() {
     [students, selectedCourseId, selectedSchoolId]
   )
 
-  const assignationUsers = useMemo(
-    () => users.map(user => ({ id: user.id, label: `${user.email} (#${user.id})` })),
-    [users]
-  )
-
-  const assignationSchools = useMemo(
-    () => schools.map(school => ({ id: school.id, label: `${school.name} (#${school.id})` })),
-    [schools]
-  )
-
   const userRoles = useMemo(() => {
     const discoveredRoles = users
       .map(user => user.role)
@@ -404,13 +413,8 @@ function AdminV1Panel() {
     return Array.from(new Set([...DEFAULT_USER_ROLES, ...discoveredRoles]))
   }, [users])
 
-  const lastMoment = useMemo(() => {
-    if (moments.length === 0) {
-      return null
-    }
-
-    return [...moments].sort((left, right) => left.begin.localeCompare(right.begin))[moments.length - 1]
-  }, [moments])
+  const numberedMoments = useMemo(() => numberMoments(moments), [moments])
+  const lastMoment = numberedMoments[0] || null
 
   const loadSchools = async () => {
     setIsLoadingSchools(true)
@@ -512,7 +516,7 @@ function AdminV1Panel() {
     } catch (error) {
       setFeedback({
         type: 'danger',
-        message: extractErrorMessage(error, 'No fue posible cargar estudios desde API admin v1.'),
+        message: extractErrorMessage(error, 'No fue posible cargar los estudios.'),
       })
     } finally {
       setIsLoadingStudies(false)
@@ -520,6 +524,11 @@ function AdminV1Panel() {
   }
 
   const loadMoments = async studyId => {
+    // Only the latest request counts: a late answer must not show another study's moments.
+    momentsRequest.current += 1
+    const requestId = momentsRequest.current
+    const isLatest = () => requestId === momentsRequest.current
+
     if (!studyId) {
       setMoments([])
       return
@@ -528,18 +537,21 @@ function AdminV1Panel() {
     setIsLoadingMoments(true)
     try {
       const response = await listStudyMoments(studyId)
-      const rows = Array.isArray(response.data) ? response.data : []
-      setMoments(rows)
+      if (isLatest()) {
+        setMoments(Array.isArray(response.data) ? response.data : [])
+      }
     } catch (error) {
-      setFeedback({
-        type: 'danger',
-        message: extractErrorMessage(
-          error,
-          'No fue posible cargar momentos del estudio seleccionado.'
-        ),
-      })
+      if (isLatest()) {
+        setMoments([])
+        setFeedback({
+          type: 'danger',
+          message: extractErrorMessage(error, 'No fue posible cargar los momentos del estudio.'),
+        })
+      }
     } finally {
-      setIsLoadingMoments(false)
+      if (isLatest()) {
+        setIsLoadingMoments(false)
+      }
     }
   }
 
@@ -609,18 +621,6 @@ function AdminV1Panel() {
   }, [studentForm.course_id, selectedCourseId])
 
   useEffect(() => {
-    if (!assignationForm.user_id && users.length > 0) {
-      setAssignationForm(current => ({ ...current, user_id: String(users[0].id) }))
-    }
-  }, [assignationForm.user_id, users])
-
-  useEffect(() => {
-    if (!assignationForm.school_id && schools.length > 0) {
-      setAssignationForm(current => ({ ...current, school_id: String(schools[0].id) }))
-    }
-  }, [assignationForm.school_id, schools])
-
-  useEffect(() => {
     if (!backupStudyId && studies.length > 0) {
       setBackupStudyId(String(studies[0].id))
     }
@@ -657,9 +657,39 @@ function AdminV1Panel() {
     setUserForm(initialUserForm)
   }
 
+  const openDrawer = name => {
+    setFeedback({ type: null, message: '' })
+    setDrawer(name)
+  }
+
+  const closeDrawer = () => {
+    setFeedback({ type: null, message: '' })
+    setDrawer(null)
+  }
+
+  const changeModule = moduleName => {
+    setFeedback({ type: null, message: '' })
+    setTestsOwner(null)
+    setActiveModule(moduleName)
+  }
+
+  const setField = setter => (field, value) =>
+    setter(current => ({ ...current, [field]: value }))
+
+  const startStudyCreate = () => {
+    resetStudyEditor()
+    openDrawer('study')
+  }
+
   const startStudyEdit = study => {
     setEditingStudyId(study.id)
     setStudyForm(mapStudyToForm(study))
+    openDrawer('study')
+  }
+
+  const startMomentOpen = () => {
+    setMomentForm(initialMomentForm)
+    openDrawer('openMoment')
   }
 
   const startMomentEdit = moment => {
@@ -668,31 +698,68 @@ function AdminV1Panel() {
       begin: toDateInputValue(moment.begin),
       until: toDateInputValue(moment.until),
     })
+    openDrawer('editMoment')
+  }
+
+  const startSchoolCreate = () => {
+    resetSchoolEditor()
+    openDrawer('school')
   }
 
   const startSchoolEdit = school => {
     setEditingSchoolId(school.id)
-    setSelectedSchoolId(school.id)
     setSchoolForm(mapSchoolToForm(school))
+    openDrawer('school')
+  }
+
+  const startCourseCreate = () => {
+    resetCourseEditor()
+    openDrawer('course')
   }
 
   const startCourseEdit = course => {
     setEditingCourseId(course.id)
-    setSelectedSchoolId(course.school_id)
-    setSelectedCourseId(course.id)
     setCourseForm(mapCourseToForm(course))
+    openDrawer('course')
+  }
+
+  const startStudentCreate = () => {
+    resetStudentEditor()
+    openDrawer('student')
   }
 
   const startStudentEdit = student => {
     setEditingStudentId(student.id)
-    setSelectedSchoolId(student.school_id)
-    setSelectedCourseId(student.course_id)
     setStudentForm(mapStudentToForm(student))
+    openDrawer('student')
+  }
+
+  const startStudentImport = () => {
+    setStudentImportFileName('')
+    setStudentImportRows([])
+    setStudentImportErrors([])
+    openDrawer('studentImport')
+  }
+
+  const startUserCreate = () => {
+    resetUserEditor()
+    openDrawer('user')
   }
 
   const startUserEdit = user => {
     setEditingUserId(user.id)
     setUserForm(mapUserToForm(user))
+    openDrawer('user')
+  }
+
+  const startAssignationCreate = () => {
+    setAssignationForm(initialAssignationForm)
+    openDrawer('assignation')
+  }
+
+  const showUserTests = user => {
+    changeModule('evaluatorTests')
+    setTestsOwner(user)
   }
 
   const handleStudySubmit = async event => {
@@ -704,21 +771,21 @@ function AdminV1Panel() {
         await updateStudy(editingStudyId, studyForm)
         setFeedback({
           type: 'success',
-          message: `Estudio #${editingStudyId} actualizado.`,
+          message: `Estudio ${studyForm.name} actualizado.`,
         })
       } else {
         const response = await createStudy(studyForm)
         const created = response.data
         setFeedback({
           type: 'success',
-          message: 'Estudio creado en admin v1.',
+          message: `Estudio ${studyForm.name} creado.`,
         })
         if (created && created.id) {
           setSelectedStudyId(created.id)
         }
       }
 
-      resetStudyEditor()
+      setDrawer(null)
       await loadStudies()
     } catch (error) {
       setFeedback({
@@ -740,10 +807,9 @@ function AdminV1Panel() {
       await updateMoment(editingMomentId, editingMomentForm)
       setFeedback({
         type: 'success',
-        message: `Momento #${editingMomentId} actualizado.`,
+        message: 'Fechas del momento actualizadas.',
       })
-      setEditingMomentId(null)
-      setEditingMomentForm(initialMomentForm)
+      setDrawer(null)
       await loadMoments(selectedStudyId)
     } catch (error) {
       setFeedback({
@@ -774,7 +840,7 @@ function AdminV1Panel() {
     if (lastMoment && momentForm.begin <= toDateInputValue(lastMoment.begin)) {
       setFeedback({
         type: 'warning',
-        message: 'La fecha de inicio del nuevo momento debe ser posterior al ultimo momento actual.',
+        message: 'La fecha de inicio del nuevo momento debe ser posterior al inicio del último momento.',
       })
       return
     }
@@ -791,13 +857,15 @@ function AdminV1Panel() {
 
       await createStudyMoment(selectedStudyId, {
         begin: momentForm.begin,
-        until: DEFAULT_MOMENT_UNTIL,
+        until: OPEN_ENDED_DATE,
       })
 
-      setMomentForm(initialMomentForm)
+      setDrawer(null)
       setFeedback({
         type: 'success',
-        message: 'Se cerro el ultimo momento y se abrio el nuevo con fecha 2100-01-01.',
+        message: lastMoment
+          ? `Momento ${lastMoment.number + 1} abierto. El momento ${lastMoment.number} quedó cerrado.`
+          : 'Momento 1 abierto.',
       })
       await loadMoments(selectedStudyId)
     } catch (error) {
@@ -815,20 +883,22 @@ function AdminV1Panel() {
     try {
       if (editingSchoolId) {
         await updateSchool(editingSchoolId, schoolForm)
-        setFeedback({ type: 'success', message: `Colegio #${editingSchoolId} actualizado.` })
+        setFeedback({ type: 'success', message: 'Colegio actualizado.' })
+        setDrawer(null)
+        await loadSchools()
+        await loadCourses(selectedSchoolId)
+        await loadStudents({ schoolId: selectedSchoolId, courseId: selectedCourseId })
       } else {
         const response = await createSchool(schoolForm)
         const created = response.data
         setFeedback({ type: 'success', message: 'Colegio creado.' })
+        setDrawer(null)
+        // Select it once it is in the list; its courses load with the selection.
+        await loadSchools()
         if (created && created.id) {
           setSelectedSchoolId(created.id)
         }
       }
-
-      resetSchoolEditor()
-      await loadSchools()
-      await loadCourses(selectedSchoolId)
-      await loadStudents({ schoolId: selectedSchoolId, courseId: selectedCourseId })
     } catch (error) {
       setFeedback({
         type: 'danger',
@@ -844,19 +914,20 @@ function AdminV1Panel() {
     try {
       if (editingCourseId) {
         await updateCourse(editingCourseId, courseForm)
-        setFeedback({ type: 'success', message: `Curso #${editingCourseId} actualizado.` })
+        setFeedback({ type: 'success', message: 'Curso actualizado.' })
+        setDrawer(null)
+        await loadCourses(selectedSchoolId)
+        await loadStudents({ schoolId: selectedSchoolId, courseId: selectedCourseId })
       } else {
         const response = await createCourse(courseForm)
         const created = response.data
         setFeedback({ type: 'success', message: 'Curso creado.' })
+        setDrawer(null)
+        await loadCourses(selectedSchoolId)
         if (created && created.id) {
           setSelectedCourseId(created.id)
         }
       }
-
-      resetCourseEditor()
-      await loadCourses(selectedSchoolId)
-      await loadStudents({ schoolId: selectedSchoolId, courseId: selectedCourseId })
     } catch (error) {
       setFeedback({
         type: 'danger',
@@ -877,13 +948,13 @@ function AdminV1Panel() {
     try {
       if (editingStudentId) {
         await updateStudent(editingStudentId, buildStudentPayload())
-        setFeedback({ type: 'success', message: `Alumno #${editingStudentId} actualizado.` })
+        setFeedback({ type: 'success', message: 'Alumno actualizado.' })
       } else {
         await createStudent(buildStudentPayload())
         setFeedback({ type: 'success', message: 'Alumno creado.' })
       }
 
-      resetStudentEditor()
+      setDrawer(null)
       await loadStudents({ schoolId: selectedSchoolId, courseId: selectedCourseId })
       await loadAssignations()
     } catch (error) {
@@ -910,7 +981,7 @@ function AdminV1Panel() {
       if (parsed.errors.length === 0) {
         setFeedback({
           type: 'info',
-          message: `Excel ${file.name} cargado con ${parsed.rows.length} alumnos listos para importar.`,
+          message: `Excel ${file.name} cargado con ${parsed.rows.length} alumnos listos para importar. Revisa la lista antes de continuar.`,
         })
       }
     } catch (_error) {
@@ -957,7 +1028,7 @@ function AdminV1Panel() {
           })
           createdCounter += 1
         } catch (error) {
-          failedRows.push(`Fila ${row.rowNumber}: ${extractErrorMessage(error, 'fallo de validacion')}`)
+          failedRows.push(`Fila ${row.rowNumber}: ${extractErrorMessage(error, 'datos no válidos')}`)
         }
       }
 
@@ -967,13 +1038,12 @@ function AdminV1Panel() {
         type: failedRows.length === 0 ? 'success' : 'warning',
         message:
           failedRows.length === 0
-            ? `Importacion completada: ${createdCounter} alumnos creados en el curso seleccionado.`
-            : `Importacion parcial: ${createdCounter} alumnos creados. ${failedRows.length} filas fallaron.`,
+            ? `${createdCounter} alumnos creados en el curso.`
+            : `${createdCounter} alumnos creados y ${failedRows.length} filas con problemas.`,
       })
       setStudentImportErrors(failedRows)
       if (failedRows.length === 0) {
-        setStudentImportRows([])
-        setStudentImportFileName('')
+        setDrawer(null)
       }
     } finally {
       setIsImportingStudents(false)
@@ -984,16 +1054,19 @@ function AdminV1Panel() {
     event.preventDefault()
     setFeedback({ type: null, message: '' })
 
+    // The API rejects an empty gender; null means it was not given.
+    const payload = { ...userForm, gender: userForm.gender || null }
+
     try {
       if (editingUserId) {
-        await updateUser(editingUserId, userForm)
-        setFeedback({ type: 'success', message: `Usuario #${editingUserId} actualizado.` })
+        await updateUser(editingUserId, payload)
+        setFeedback({ type: 'success', message: `Cuenta de ${personName(userForm)} actualizada.` })
       } else {
-        await createUser(userForm)
-        setFeedback({ type: 'success', message: 'Usuario creado.' })
+        await createUser(payload)
+        setFeedback({ type: 'success', message: `Cuenta de ${personName(userForm)} creada.` })
       }
 
-      resetUserEditor()
+      setDrawer(null)
       await loadUsers()
       await loadAssignations()
     } catch (error) {
@@ -1015,7 +1088,7 @@ function AdminV1Panel() {
       )
       setFeedback({
         type: 'success',
-        message: `Estudio de la cuenta #${user.id}: ${currentStudy.name} (${currentStudy.year}).`,
+        message: `${personName(user)} ahora trabaja en ${currentStudy.name} (${currentStudy.year}).`,
       })
     } catch (error) {
       setFeedback({
@@ -1047,8 +1120,8 @@ function AdminV1Panel() {
       setFeedback({
         type: 'success',
         message: nextActive
-          ? `Cuenta #${user.id} activada.`
-          : `Cuenta #${user.id} desactivada.`,
+          ? `Cuenta de ${personName(user)} activada.`
+          : `Cuenta de ${personName(user)} desactivada.`,
       })
     } catch (error) {
       setFeedback({
@@ -1058,22 +1131,22 @@ function AdminV1Panel() {
     }
   }
 
-  const handleResetPassword = async userId => {
+  const handleResetPassword = async user => {
     setFeedback({ type: null, message: '' })
 
     try {
-      const response = await resetUserPassword(userId)
+      const response = await resetUserPassword(user.id)
       const temporaryPassword = response && response.data ? response.data.temporaryPassword : ''
       setFeedback({
         type: 'success',
         message: temporaryPassword
-          ? `Contrasena temporal generada para usuario #${userId}: ${temporaryPassword}`
-          : `Contrasena temporal generada para usuario #${userId}.`,
+          ? `Contraseña temporal de ${personName(user)}: ${temporaryPassword}`
+          : `Contraseña temporal creada para ${personName(user)}.`,
       })
     } catch (error) {
       setFeedback({
         type: 'danger',
-        message: extractErrorMessage(error, 'No fue posible regenerar contrasena temporal.'),
+        message: extractErrorMessage(error, 'No fue posible restablecer la contraseña.'),
       })
     }
   }
@@ -1083,17 +1156,23 @@ function AdminV1Panel() {
     setFeedback({ type: null, message: '' })
 
     try {
-      await createAssignation(assignationForm)
-      setAssignationForm(initialAssignationForm)
+      // The API rejects empty optional targets, so only send the ones given.
+      await createAssignation({
+        user_id: assignationForm.user_id,
+        assignation_type_id: assignationForm.assignation_type_id,
+        ...(assignationForm.school_id ? { school_id: assignationForm.school_id } : {}),
+        ...(assignationForm.student_rut.trim() ? { student_rut: assignationForm.student_rut } : {}),
+      })
+      setDrawer(null)
       setFeedback({
         type: 'success',
-        message: 'Asignacion creada en admin v1.',
+        message: 'Asignación creada.',
       })
       await loadAssignations()
     } catch (error) {
       setFeedback({
         type: 'danger',
-        message: extractErrorMessage(error, 'No fue posible crear la asignacion.'),
+        message: extractErrorMessage(error, 'No fue posible crear la asignación.'),
       })
     }
   }
@@ -1105,13 +1184,13 @@ function AdminV1Panel() {
       await deleteAssignation(assignationId)
       setFeedback({
         type: 'success',
-        message: `Asignacion #${assignationId} eliminada.`,
+        message: 'Asignación eliminada.',
       })
       await loadAssignations()
     } catch (error) {
       setFeedback({
         type: 'danger',
-        message: extractErrorMessage(error, 'No fue posible eliminar la asignacion.'),
+        message: extractErrorMessage(error, 'No fue posible eliminar la asignación.'),
       })
     }
   }
@@ -1154,7 +1233,7 @@ function AdminV1Panel() {
             return {
               index,
               isValid: false,
-              error: 'El item no cumple el formato [infoObject, choicesObject].',
+              error: 'no tiene el formato de un test.',
             }
           }
 
@@ -1192,14 +1271,14 @@ function AdminV1Panel() {
       if (invalidRows.length === 0) {
         setFeedback({
           type: 'info',
-          message: `Respaldo ${file.name} cargado con ${parsedRows.length} evaluaciones listas para revisar.`,
+          message: `Respaldo ${file.name} cargado con ${parsedRows.length} tests listos para revisar.`,
         })
       }
     } catch (_error) {
       setBackupImportFileName(file.name)
       setBackupImportRows([])
       setBackupImportErrors([
-        'No fue posible leer el JSON. Usa el respaldo administrativo exportado por la app.',
+        'No fue posible leer el archivo. Usa un respaldo descargado desde la app.',
       ])
     }
   }
@@ -1208,7 +1287,7 @@ function AdminV1Panel() {
     if (!backupStudyId) {
       setFeedback({
         type: 'warning',
-        message: 'Selecciona el estudio destino antes de enviar el respaldo administrativo.',
+        message: 'Elige el estudio de destino antes de guardar el respaldo.',
       })
       return
     }
@@ -1216,7 +1295,7 @@ function AdminV1Panel() {
     if (backupImportRows.length === 0 || backupImportErrors.length > 0) {
       setFeedback({
         type: 'warning',
-        message: 'Debes cargar un JSON valido antes de enviarlo al endpoint de evaluaciones.',
+        message: 'Carga un respaldo sin problemas antes de guardarlo.',
       })
       return
     }
@@ -1257,7 +1336,7 @@ function AdminV1Panel() {
 
       setFeedback({
         type: 'success',
-        message: `Respaldo importado: ${createdCounter} evaluaciones creadas y ${updatedCounter} actualizadas via /newevaluation.`,
+        message: `Respaldo importado: ${createdCounter} tests creados y ${updatedCounter} actualizados.`,
       })
       setBackupImportRows([])
       setBackupImportErrors([])
@@ -1265,1187 +1344,270 @@ function AdminV1Panel() {
     } catch (error) {
       setFeedback({
         type: 'danger',
-        message: extractErrorMessage(error, 'No fue posible enviar el respaldo administrativo.'),
+        message: extractErrorMessage(error, 'No fue posible guardar el respaldo.'),
       })
     } finally {
       setIsSubmittingBackup(false)
     }
   }
 
-  const moduleButtonClass = moduleName =>
-    `btn btn-sm ${activeModule === moduleName ? 'btn-dark' : 'btn-outline-dark'}`
+  const feedbackAlert = feedback.type ? (
+    <div className={`alert alert-${feedback.type} admin-feedback`} role="alert">
+      <div>{feedback.message}</div>
+      <button
+        type="button"
+        className="btn-close"
+        aria-label="Cerrar aviso"
+        onClick={() => setFeedback({ type: null, message: '' })}
+      />
+    </div>
+  ) : null
+
+  const renderDrawer = () => {
+    switch (drawer) {
+      case 'study':
+        return {
+          title: editingStudyId ? 'Editar estudio' : 'Crear estudio',
+          form: (
+            <StudyForm
+              form={studyForm}
+              isEditing={Boolean(editingStudyId)}
+              onChange={setField(setStudyForm)}
+              onSubmit={handleStudySubmit}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      case 'openMoment': {
+        const closesLast =
+          lastMoment && momentForm.begin > toDateInputValue(lastMoment.begin)
+        return {
+          title: 'Abrir nuevo momento',
+          subtitle: selectedStudy ? selectedStudy.name : '',
+          form: (
+            <OpenMomentForm
+              begin={momentForm.begin}
+              closing={
+                closesLast
+                  ? { number: lastMoment.number, until: shiftDate(momentForm.begin, -1) }
+                  : null
+              }
+              onChange={begin => setMomentForm(current => ({ ...current, begin }))}
+              onSubmit={handleAppendMoment}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      }
+      case 'editMoment':
+        return {
+          title: 'Editar fechas del momento',
+          subtitle: selectedStudy ? selectedStudy.name : '',
+          form: (
+            <EditMomentForm
+              form={editingMomentForm}
+              onChange={setField(setEditingMomentForm)}
+              onSubmit={handleMomentUpdate}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      case 'school':
+        return {
+          title: editingSchoolId ? 'Editar colegio' : 'Crear colegio',
+          form: (
+            <SchoolForm
+              form={schoolForm}
+              communes={knownOptions(schools, 'commune_id', 'commune_name')}
+              isEditing={Boolean(editingSchoolId)}
+              onChange={setField(setSchoolForm)}
+              onSubmit={handleSchoolSubmit}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      case 'course':
+        return {
+          title: editingCourseId ? 'Editar curso' : 'Crear curso',
+          form: (
+            <CourseForm
+              form={courseForm}
+              schools={schools}
+              isEditing={Boolean(editingCourseId)}
+              onChange={setField(setCourseForm)}
+              onSubmit={handleCourseSubmit}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      case 'student':
+        return {
+          title: editingStudentId ? 'Editar alumno' : 'Crear alumno',
+          subtitle: selectedSchool ? selectedSchool.name : '',
+          form: (
+            <StudentForm
+              form={studentForm}
+              courses={filteredCourses}
+              isEditing={Boolean(editingStudentId)}
+              onChange={setField(setStudentForm)}
+              onSubmit={handleStudentSubmit}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      case 'studentImport':
+        return {
+          title: 'Importar alumnos',
+          subtitle:
+            selectedCourse && selectedSchool
+              ? `${courseName(selectedCourse)}, ${selectedSchool.name}`
+              : '',
+          form: (
+            <StudentImportForm
+              fileName={studentImportFileName}
+              rows={studentImportRows}
+              errors={studentImportErrors}
+              isImporting={isImportingStudents}
+              onFile={handleStudentImportFile}
+              onImport={handleStudentImport}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      case 'user':
+        return {
+          title: editingUserId ? 'Editar usuario' : 'Crear usuario',
+          form: (
+            <UserForm
+              form={userForm}
+              roles={userRoles}
+              isEditing={Boolean(editingUserId)}
+              onChange={setField(setUserForm)}
+              onSubmit={handleUserSubmit}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      case 'assignation':
+        return {
+          title: 'Crear asignación',
+          form: (
+            <AssignationForm
+              form={assignationForm}
+              users={users}
+              schools={schools}
+              types={knownOptions(assignations, 'assignation_type_id', 'assignation_type_name')}
+              onChange={setField(setAssignationForm)}
+              onSubmit={handleCreateAssignation}
+              onClose={closeDrawer}
+            />
+          ),
+        }
+      default:
+        return {}
+    }
+  }
+
+  const drawerContent = renderDrawer()
 
   return (
-    <section className="container py-4">
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <h2 className="m-0">Admin v1</h2>
-        <span className="badge bg-secondary">MANAGEMENT-003</span>
-      </div>
+    <div className="admin-panel">
+      <AdminNav active={activeModule} onChange={changeModule} />
 
-      <div className="d-flex flex-wrap gap-2 mb-3">
-        <button className={moduleButtonClass('studies')} onClick={() => setActiveModule('studies')}>
-          Estudios y momentos
-        </button>
-        <button className={moduleButtonClass('structure')} onClick={() => setActiveModule('structure')}>
-          Colegios, cursos y alumnos
-        </button>
-        <button className={moduleButtonClass('users')} onClick={() => setActiveModule('users')}>
-          Usuarios
-        </button>
-        <button className={moduleButtonClass('backup')} onClick={() => setActiveModule('backup')}>
-          Respaldo administrativo
-        </button>
-        <button
-          className={moduleButtonClass('assignations')}
-          onClick={() => setActiveModule('assignations')}
-        >
-          Asignaciones
-        </button>
-        <button
-          className={moduleButtonClass('evaluatorTests')}
-          onClick={() => setActiveModule('evaluatorTests')}
-        >
-          Tests por evaluador
-        </button>
-        <button
-          className={moduleButtonClass('notifications')}
-          onClick={() => setActiveModule('notifications')}
-        >
-          Avisos por correo
-        </button>
-      </div>
+      <main className="admin-content">
+        {drawer ? null : feedbackAlert}
 
-      {feedback.type ? (
-        <div className={`alert alert-${feedback.type}`} role="alert">
-          {feedback.message}
-        </div>
-      ) : null}
+        {activeModule === 'users' ? (
+          <UsersSection
+            users={users}
+            studies={studies}
+            isLoading={isLoadingUsers && users.length === 0}
+            onCreate={startUserCreate}
+            onEdit={startUserEdit}
+            onAssignStudy={handleAssignStudy}
+            onResetPassword={handleResetPassword}
+            onShowTests={showUserTests}
+            onToggleActive={handleToggleUserActive}
+          />
+        ) : null}
 
-      {activeModule === 'studies' ? (
-        <div className="row g-3">
-          <div className="col-12 col-xl-4">
-            <div className="card shadow-sm h-100">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <h5 className="card-title m-0">Estudios</h5>
-                  {editingStudyId ? (
-                    <button className="btn btn-sm btn-outline-secondary" onClick={resetStudyEditor}>
-                      Cancelar edicion
-                    </button>
-                  ) : null}
-                </div>
+        {activeModule === 'studies' ? (
+          <StudiesSection
+            studies={studies}
+            selectedStudyId={selectedStudyId}
+            moments={numberedMoments}
+            isLoadingStudies={isLoadingStudies && studies.length === 0}
+            isLoadingMoments={isLoadingMoments}
+            onSelect={setSelectedStudyId}
+            onCreate={startStudyCreate}
+            onEdit={startStudyEdit}
+            onOpenMoment={startMomentOpen}
+            onEditMoment={startMomentEdit}
+          />
+        ) : null}
 
-                <form className="row g-2 mb-3" onSubmit={handleStudySubmit}>
-                  <div className="col-4">
-                    <input
-                      className="form-control"
-                      placeholder="Ano"
-                      value={studyForm.year}
-                      onChange={event =>
-                        setStudyForm(current => ({ ...current, year: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-8">
-                    <input
-                      className="form-control"
-                      placeholder="Nombre estudio"
-                      value={studyForm.name}
-                      onChange={event =>
-                        setStudyForm(current => ({ ...current, name: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-6">
-                    <select
-                      className="form-select"
-                      value={studyForm.active}
-                      onChange={event =>
-                        setStudyForm(current => ({ ...current, active: event.target.value }))
-                      }
-                    >
-                      <option value="1">Activo</option>
-                      <option value="0">Inactivo</option>
-                    </select>
-                  </div>
-                  <div className="col-6">
-                    <button className="btn btn-primary w-100" type="submit">
-                      {editingStudyId ? 'Guardar cambios' : 'Crear estudio'}
-                    </button>
-                  </div>
-                </form>
+        {activeModule === 'structure' ? (
+          <StructureSection
+            schools={schools}
+            selectedSchool={selectedSchool}
+            courses={filteredCourses}
+            selectedCourse={selectedCourse}
+            students={filteredStudents}
+            isLoadingSchools={isLoadingSchools && schools.length === 0}
+            isLoadingCourses={isLoadingCourses && filteredCourses.length === 0}
+            isLoadingStudents={isLoadingStudents && filteredStudents.length === 0}
+            onSelectSchool={setSelectedSchoolId}
+            onCreateSchool={startSchoolCreate}
+            onEditSchool={startSchoolEdit}
+            onSelectCourse={setSelectedCourseId}
+            onCreateCourse={startCourseCreate}
+            onEditCourse={startCourseEdit}
+            onCreateStudent={startStudentCreate}
+            onImportStudents={startStudentImport}
+            onEditStudent={startStudentEdit}
+          />
+        ) : null}
 
-                {isLoadingStudies ? (
-                  <p className="text-muted">Cargando estudios...</p>
-                ) : (
-                  <div className="list-group overflow-auto" style={{ maxHeight: '24rem' }}>
-                    {studies.map(study => (
-                      <button
-                        key={study.id}
-                        type="button"
-                        className={`list-group-item list-group-item-action ${
-                          study.id === selectedStudyId ? 'active' : ''
-                        }`}
-                        onClick={() => setSelectedStudyId(study.id)}
-                      >
-                        <div className="d-flex justify-content-between align-items-start gap-2">
-                          <div className="text-start">
-                            <strong>{study.name}</strong>
-                            <div className="small opacity-75">#{study.id} · {study.year}</div>
-                          </div>
-                          <span className="badge bg-light text-dark">{study.active === '1' ? 'Activo' : 'Inactivo'}</span>
-                        </div>
-                      </button>
-                    ))}
-                    {studies.length === 0 ? (
-                      <div className="list-group-item text-muted">No hay estudios registrados.</div>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+        {activeModule === 'assignations' ? (
+          <AssignationsSection
+            assignations={assignations}
+            isLoading={isLoadingAssignations && assignations.length === 0}
+            onCreate={startAssignationCreate}
+            onDelete={handleDeleteAssignation}
+          />
+        ) : null}
 
-          <div className="col-12 col-xl-8">
-            <div className="card shadow-sm h-100">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <div>
-                    <h5 className="card-title m-0">Momentos del estudio</h5>
-                    <p className="text-muted mb-0">
-                      {selectedStudy
-                        ? `${selectedStudy.name} (#${selectedStudy.id})`
-                        : 'Selecciona un estudio para administrar sus momentos.'}
-                    </p>
-                  </div>
-                  {selectedStudy ? (
-                    <button
-                      className="btn btn-sm btn-outline-primary"
-                      onClick={() => startStudyEdit(selectedStudy)}
-                    >
-                      Editar estudio
-                    </button>
-                  ) : null}
-                </div>
+        {activeModule === 'evaluatorTests' ? (
+          <EvaluatorTestsPanel studies={studies} schools={schools} evaluator={testsOwner} />
+        ) : null}
 
-                {selectedStudy ? (
-                  <>
-                    <div className="card border-0 bg-light mb-3">
-                      <div className="card-body">
-                        <h6 className="mb-2">Abrir nuevo momento</h6>
-                        <p className="text-muted small mb-3">
-                          Al guardar se cerrara automaticamente el ultimo momento y el nuevo quedara abierto con fecha {DEFAULT_MOMENT_UNTIL}.
-                        </p>
-                        <form className="row g-2" onSubmit={handleAppendMoment}>
-                          <div className="col-12 col-md-5">
-                            <input
-                              type="date"
-                              className="form-control"
-                              value={momentForm.begin}
-                              onChange={event =>
-                                setMomentForm(current => ({ ...current, begin: event.target.value }))
-                              }
-                            />
-                          </div>
-                          <div className="col-12 col-md-4">
-                            <input
-                              type="date"
-                              className="form-control"
-                              value={momentForm.until}
-                              disabled
-                            />
-                          </div>
-                          <div className="col-12 col-md-3">
-                            <button className="btn btn-primary w-100" type="submit">
-                              Agregar momento
-                            </button>
-                          </div>
-                        </form>
-                      </div>
-                    </div>
+        {activeModule === 'notifications' ? <NotificationRecipientsPanel /> : null}
 
-                    {isLoadingMoments ? (
-                      <p className="text-muted">Cargando momentos...</p>
-                    ) : (
-                      <div className="table-responsive">
-                        <table className="table table-sm align-middle">
-                          <thead>
-                            <tr>
-                              <th>ID</th>
-                              <th>Inicio</th>
-                              <th>Fin</th>
-                              <th>Estado</th>
-                              <th className="text-end">Acciones</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {moments.map(moment => {
-                              const isLast = lastMoment && lastMoment.id === moment.id
-                              const isEditing = editingMomentId === moment.id
+        {activeModule === 'backup' ? (
+          <BackupSection
+            studies={studies}
+            studyId={backupStudyId}
+            fileName={backupImportFileName}
+            rows={backupImportRows}
+            errors={backupImportErrors}
+            isSubmitting={isSubmittingBackup}
+            onStudyChange={setBackupStudyId}
+            onFile={handleBackupFile}
+            onSubmit={handleSubmitBackup}
+          />
+        ) : null}
+      </main>
 
-                              return (
-                                <tr key={moment.id}>
-                                  <td>{moment.id}</td>
-                                  <td>
-                                    {isEditing ? (
-                                      <input
-                                        type="date"
-                                        className="form-control form-control-sm"
-                                        value={editingMomentForm.begin}
-                                        onChange={event =>
-                                          setEditingMomentForm(current => ({
-                                            ...current,
-                                            begin: event.target.value,
-                                          }))
-                                        }
-                                      />
-                                    ) : (
-                                      toDateInputValue(moment.begin)
-                                    )}
-                                  </td>
-                                  <td>
-                                    {isEditing ? (
-                                      <input
-                                        type="date"
-                                        className="form-control form-control-sm"
-                                        value={editingMomentForm.until}
-                                        onChange={event =>
-                                          setEditingMomentForm(current => ({
-                                            ...current,
-                                            until: event.target.value,
-                                          }))
-                                        }
-                                      />
-                                    ) : (
-                                      toDateInputValue(moment.until)
-                                    )}
-                                  </td>
-                                  <td>
-                                    {isLast ? <span className="badge bg-success">Ultimo</span> : <span className="badge bg-secondary">Historico</span>}
-                                  </td>
-                                  <td className="text-end">
-                                    {isEditing ? (
-                                      <div className="btn-group btn-group-sm">
-                                        <button className="btn btn-primary" type="button" onClick={handleMomentUpdate}>
-                                          Guardar
-                                        </button>
-                                        <button
-                                          className="btn btn-outline-secondary"
-                                          type="button"
-                                          onClick={() => {
-                                            setEditingMomentId(null)
-                                            setEditingMomentForm(initialMomentForm)
-                                          }}
-                                        >
-                                          Cancelar
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      <button
-                                        className="btn btn-sm btn-outline-primary"
-                                        type="button"
-                                        onClick={() => startMomentEdit(moment)}
-                                      >
-                                        {isLast ? 'Editar cierre' : 'Editar'}
-                                      </button>
-                                    )}
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                            {moments.length === 0 ? (
-                              <tr>
-                                <td colSpan="5" className="text-muted">
-                                  Sin momentos para este estudio.
-                                </td>
-                              </tr>
-                            ) : null}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-muted mb-0">No hay estudio seleccionado.</p>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {activeModule === 'structure' ? (
-        <div className="row g-3">
-          <div className="col-12 col-xl-4">
-            <div className="card shadow-sm mb-3">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <h5 className="card-title m-0">Colegios</h5>
-                  {editingSchoolId ? (
-                    <button className="btn btn-sm btn-outline-secondary" onClick={resetSchoolEditor}>
-                      Cancelar
-                    </button>
-                  ) : null}
-                </div>
-
-                <form className="row g-2 mb-3" onSubmit={handleSchoolSubmit}>
-                  <div className="col-4">
-                    <input
-                      className="form-control"
-                      placeholder="Commune ID"
-                      value={schoolForm.commune_id}
-                      onChange={event =>
-                        setSchoolForm(current => ({ ...current, commune_id: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-8">
-                    <input
-                      className="form-control"
-                      placeholder="Nombre"
-                      value={schoolForm.name}
-                      onChange={event =>
-                        setSchoolForm(current => ({ ...current, name: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-7">
-                    <input
-                      className="form-control"
-                      placeholder="Calle"
-                      value={schoolForm.street}
-                      onChange={event =>
-                        setSchoolForm(current => ({ ...current, street: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-5">
-                    <input
-                      className="form-control"
-                      placeholder="Numero"
-                      value={schoolForm.number}
-                      onChange={event =>
-                        setSchoolForm(current => ({ ...current, number: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-7">
-                    <input
-                      className="form-control"
-                      placeholder="Telefono"
-                      value={schoolForm.phone}
-                      onChange={event =>
-                        setSchoolForm(current => ({ ...current, phone: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-5">
-                    <select
-                      className="form-select"
-                      value={schoolForm.active}
-                      onChange={event =>
-                        setSchoolForm(current => ({ ...current, active: event.target.value }))
-                      }
-                    >
-                      <option value="1">Activo</option>
-                      <option value="0">Inactivo</option>
-                    </select>
-                  </div>
-                  <div className="col-12">
-                    <button className="btn btn-primary w-100" type="submit">
-                      {editingSchoolId ? 'Guardar colegio' : 'Crear colegio'}
-                    </button>
-                  </div>
-                </form>
-
-                {isLoadingSchools ? (
-                  <p className="text-muted">Cargando colegios...</p>
-                ) : (
-                  <div className="list-group overflow-auto" style={{ maxHeight: '24rem' }}>
-                    {schools.map(school => (
-                      <button
-                        key={school.id}
-                        type="button"
-                        className={`list-group-item list-group-item-action ${
-                          school.id === selectedSchoolId ? 'active' : ''
-                        }`}
-                        onClick={() => setSelectedSchoolId(school.id)}
-                      >
-                        <div className="d-flex justify-content-between gap-2">
-                          <div className="text-start">
-                            <strong>{school.name}</strong>
-                            <div className="small opacity-75">
-                              #{school.id} · {school.commune_name || school.commune_id}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-primary"
-                            onClick={event => {
-                              event.stopPropagation()
-                              startSchoolEdit(school)
-                            }}
-                          >
-                            Editar
-                          </button>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="col-12 col-xl-4">
-            <div className="card shadow-sm mb-3">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <div>
-                    <h5 className="card-title m-0">Cursos</h5>
-                    <p className="text-muted mb-0 small">
-                      {selectedSchool ? `Dentro de ${selectedSchool.name}` : 'Selecciona un colegio.'}
-                    </p>
-                  </div>
-                  {editingCourseId ? (
-                    <button className="btn btn-sm btn-outline-secondary" onClick={resetCourseEditor}>
-                      Cancelar
-                    </button>
-                  ) : null}
-                </div>
-
-                <form className="row g-2 mb-3" onSubmit={handleCourseSubmit}>
-                  <div className="col-12">
-                    <select
-                      className="form-select"
-                      value={courseForm.school_id}
-                      onChange={event =>
-                        setCourseForm(current => ({ ...current, school_id: event.target.value }))
-                      }
-                    >
-                      <option value="">Colegio</option>
-                      {schools.map(school => (
-                        <option key={school.id} value={school.id}>
-                          {school.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="col-5">
-                    <input
-                      className="form-control"
-                      placeholder="Nivel"
-                      value={courseForm.level}
-                      onChange={event =>
-                        setCourseForm(current => ({ ...current, level: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-3">
-                    <input
-                      className="form-control"
-                      placeholder="Letra"
-                      value={courseForm.letter}
-                      onChange={event =>
-                        setCourseForm(current => ({ ...current, letter: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-4">
-                    <input
-                      className="form-control"
-                      placeholder="Ano"
-                      value={courseForm.year}
-                      onChange={event =>
-                        setCourseForm(current => ({ ...current, year: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-12">
-                    <button className="btn btn-primary w-100" type="submit">
-                      {editingCourseId ? 'Guardar curso' : 'Crear curso'}
-                    </button>
-                  </div>
-                </form>
-
-                {isLoadingCourses ? (
-                  <p className="text-muted">Cargando cursos...</p>
-                ) : (
-                  <div className="list-group overflow-auto" style={{ maxHeight: '24rem' }}>
-                    {filteredCourses.map(course => (
-                      <button
-                        key={course.id}
-                        type="button"
-                        className={`list-group-item list-group-item-action ${
-                          course.id === selectedCourseId ? 'active' : ''
-                        }`}
-                        onClick={() => setSelectedCourseId(course.id)}
-                      >
-                        <div className="d-flex justify-content-between gap-2">
-                          <div className="text-start">
-                            <strong>{`${course.level} ${course.letter || ''}`.trim()}</strong>
-                            <div className="small opacity-75">#{course.id} · {course.year}</div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-primary"
-                            onClick={event => {
-                              event.stopPropagation()
-                              startCourseEdit(course)
-                            }}
-                          >
-                            Editar
-                          </button>
-                        </div>
-                      </button>
-                    ))}
-                    {selectedSchool && filteredCourses.length === 0 ? (
-                      <div className="list-group-item text-muted">
-                        Este colegio aun no tiene cursos.
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="col-12 col-xl-4">
-            <div className="card shadow-sm mb-3">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <div>
-                    <h5 className="card-title m-0">Alumnos</h5>
-                    <p className="text-muted mb-0 small">
-                      {selectedCourse
-                        ? `${selectedCourse.level} ${selectedCourse.letter || ''} · ${selectedCourse.school_name}`
-                        : 'Selecciona un curso para alta o edicion.'}
-                    </p>
-                  </div>
-                  {editingStudentId ? (
-                    <button className="btn btn-sm btn-outline-secondary" onClick={resetStudentEditor}>
-                      Cancelar
-                    </button>
-                  ) : null}
-                </div>
-
-                <form className="row g-2 mb-3" onSubmit={handleStudentSubmit}>
-                  <div className="col-12">
-                    <select
-                      className="form-select"
-                      value={studentForm.course_id}
-                      onChange={event =>
-                        setStudentForm(current => ({ ...current, course_id: event.target.value }))
-                      }
-                    >
-                      <option value="">Curso</option>
-                      {filteredCourses.map(course => (
-                        <option key={course.id} value={course.id}>
-                          {`${course.level} ${course.letter || ''}`.trim()}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="col-6">
-                    <input
-                      className="form-control"
-                      placeholder="Nombre"
-                      value={studentForm.name}
-                      onChange={event =>
-                        setStudentForm(current => ({ ...current, name: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-6">
-                    <input
-                      className="form-control"
-                      placeholder="Apellido"
-                      value={studentForm.surname}
-                      onChange={event =>
-                        setStudentForm(current => ({ ...current, surname: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-5">
-                    <input
-                      className="form-control"
-                      placeholder="RUT"
-                      value={studentForm.rut}
-                      onChange={event =>
-                        setStudentForm(current => ({ ...current, rut: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-3">
-                    <input
-                      className="form-control"
-                      type="number"
-                      min="0"
-                      max="120"
-                      placeholder="Edad"
-                      value={studentForm.age}
-                      onChange={event =>
-                        setStudentForm(current => ({ ...current, age: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-4">
-                    <select
-                      className="form-select"
-                      value={studentForm.gender}
-                      onChange={event =>
-                        setStudentForm(current => ({ ...current, gender: event.target.value }))
-                      }
-                    >
-                      <option value="M">M</option>
-                      <option value="F">F</option>
-                    </select>
-                  </div>
-                  <div className="col-12">
-                    <input
-                      className="form-control"
-                      type="date"
-                      value={studentForm.birthday}
-                      onChange={event =>
-                        setStudentForm(current => ({ ...current, birthday: event.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="col-12">
-                    <button className="btn btn-primary w-100" type="submit">
-                      {editingStudentId ? 'Guardar alumno' : 'Crear alumno'}
-                    </button>
-                  </div>
-                </form>
-
-                <div className="border rounded p-3 mb-3">
-                  <div className="d-flex justify-content-between align-items-center mb-2">
-                    <strong>Carga masiva por Excel</strong>
-                    {studentImportFileName ? <span className="small text-muted">{studentImportFileName}</span> : null}
-                  </div>
-                  <p className="text-muted small mb-2">
-                    Columnas esperadas: Nombre, Apellido, Rut, Genero, Edad y opcionalmente FechaNacimiento.
-                  </p>
-                  <input
-                    className="form-control mb-2"
-                    type="file"
-                    accept=".xlsx,.xls"
-                    onChange={handleStudentImportFile}
-                  />
-                  <button
-                    className="btn btn-outline-primary w-100"
-                    type="button"
-                    onClick={handleStudentImport}
-                    disabled={isImportingStudents || studentImportRows.length === 0}
-                  >
-                    {isImportingStudents ? 'Importando...' : 'Importar alumnos al curso seleccionado'}
-                  </button>
-                </div>
-
-                {studentImportErrors.length > 0 ? (
-                  <div className="alert alert-warning">
-                    <strong>Observaciones de importacion</strong>
-                    <ul className="mb-0 mt-2 ps-3">
-                      {studentImportErrors.slice(0, 8).map(error => (
-                        <li key={error}>{error}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-
-                {studentImportRows.length > 0 ? (
-                  <div className="table-responsive mb-3">
-                    <table className="table table-sm align-middle">
-                      <thead>
-                        <tr>
-                          <th>Fila</th>
-                          <th>Nombre</th>
-                          <th>RUT</th>
-                          <th>Genero</th>
-                          <th>Edad</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {studentImportRows.slice(0, 10).map(row => (
-                          <tr key={`${row.rowNumber}-${row.rut}`}>
-                            <td>{row.rowNumber}</td>
-                            <td>{`${row.name} ${row.surname}`}</td>
-                            <td>{row.rut}</td>
-                            <td>{row.gender}</td>
-                            <td>{row.age}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : null}
-
-                {isLoadingStudents ? (
-                  <p className="text-muted">Cargando alumnos...</p>
-                ) : (
-                  <div className="table-responsive overflow-auto" style={{ maxHeight: '32rem' }}>
-                    <table className="table table-sm table-hover align-middle">
-                      <thead>
-                        <tr>
-                          <th>ID</th>
-                          <th>Nombre</th>
-                          <th>RUT</th>
-                          <th>Edad</th>
-                          <th>Genero</th>
-                          <th className="text-end">Accion</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredStudents.map(student => (
-                          <tr key={student.id}>
-                            <td>{student.id}</td>
-                            <td>{`${student.name} ${student.surname}`}</td>
-                            <td>{student.rut}</td>
-                            <td>{student.age}</td>
-                            <td>{student.gender}</td>
-                            <td className="text-end">
-                              <button
-                                className="btn btn-sm btn-outline-primary"
-                                type="button"
-                                onClick={() => startStudentEdit(student)}
-                              >
-                                Editar
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                        {filteredStudents.length === 0 ? (
-                          <tr>
-                            <td colSpan="6" className="text-muted">
-                              No hay alumnos para el contexto seleccionado.
-                            </td>
-                          </tr>
-                        ) : null}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {activeModule === 'users' ? (
-        <div className="card shadow-sm">
-          <div className="card-body">
-            <div className="d-flex justify-content-between align-items-center mb-3">
-              <div>
-                <h5 className="card-title m-0">Usuarios</h5>
-                <p className="text-muted mb-0">Las contraseñas se guardan cifradas. Toda contraseña que pongas aquí (al crear, editar o restablecer) es temporal: el usuario deberá crear una nueva al entrar.</p>
-              </div>
-              {editingUserId ? (
-                <button className="btn btn-sm btn-outline-secondary" onClick={resetUserEditor}>
-                  Cancelar edicion
-                </button>
-              ) : null}
-            </div>
-
-            <form className="row g-2 mb-3" onSubmit={handleUserSubmit}>
-              <div className="col-12 col-md-3">
-                <input
-                  className="form-control"
-                  placeholder="Email"
-                  value={userForm.email}
-                  onChange={event =>
-                    setUserForm(current => ({ ...current, email: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="col-12 col-md-2">
-                <input
-                  className="form-control"
-                  type="password"
-                  placeholder={editingUserId ? 'Nueva contrasena opcional' : 'Contrasena'}
-                  value={userForm.password}
-                  onChange={event =>
-                    setUserForm(current => ({ ...current, password: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="col-6 col-md-2">
-                <input
-                  className="form-control"
-                  placeholder="Nombre"
-                  value={userForm.name}
-                  onChange={event =>
-                    setUserForm(current => ({ ...current, name: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="col-6 col-md-2">
-                <input
-                  className="form-control"
-                  placeholder="Apellido"
-                  value={userForm.surname}
-                  onChange={event =>
-                    setUserForm(current => ({ ...current, surname: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="col-6 col-md-2">
-                <select
-                  className="form-select"
-                  value={userForm.role}
-                  onChange={event =>
-                    setUserForm(current => ({ ...current, role: event.target.value }))
-                  }
-                >
-                  {userRoles.map(role => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="col-6 col-md-1">
-                <select
-                  className="form-select"
-                  value={userForm.gender}
-                  onChange={event =>
-                    setUserForm(current => ({ ...current, gender: event.target.value }))
-                  }
-                >
-                  <option value="">-</option>
-                  <option value="M">M</option>
-                  <option value="F">F</option>
-                </select>
-              </div>
-              <div className="col-6 col-md-2">
-                <input
-                  className="form-control"
-                  placeholder="RUT"
-                  value={userForm.rut}
-                  onChange={event =>
-                    setUserForm(current => ({ ...current, rut: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="col-6 col-md-3">
-                <input
-                  className="form-control"
-                  placeholder="Picture URL"
-                  value={userForm.picture}
-                  onChange={event =>
-                    setUserForm(current => ({ ...current, picture: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="col-12 col-md-2">
-                <button className="btn btn-primary w-100" type="submit">
-                  {editingUserId ? 'Guardar usuario' : 'Crear usuario'}
-                </button>
-              </div>
-            </form>
-
-            <div className="d-flex align-items-center gap-2 mb-2">
-              <label className="form-label m-0" htmlFor="user-active-filter">
-                Estado
-              </label>
-              <select
-                id="user-active-filter"
-                className="form-select form-select-sm w-auto"
-                value={userActiveFilter}
-                onChange={event => setUserActiveFilter(event.target.value)}
-              >
-                <option value="all">Todas</option>
-                <option value="active">Activas</option>
-                <option value="inactive">Inactivas</option>
-              </select>
-            </div>
-
-            {isLoadingUsers ? (
-              <p className="text-muted">Cargando usuarios...</p>
-            ) : (
-              <div className="table-responsive">
-                <table className="table table-sm table-hover align-middle">
-                  <thead>
-                    <tr>
-                      <th>ID</th>
-                      <th>Email</th>
-                      <th>Nombre</th>
-                      <th>Rol</th>
-                      <th>RUT</th>
-                      <th>Estudio</th>
-                      <th>Estado</th>
-                      <th className="text-end">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users
-                      .filter(
-                        user =>
-                          userActiveFilter === 'all' ||
-                          (userActiveFilter === 'active') === (user.active !== false)
-                      )
-                      .map(user => (
-                      <tr key={user.id}>
-                        <td>{user.id}</td>
-                        <td>{user.email}</td>
-                        <td>{`${user.name || ''} ${user.surname || ''}`.trim()}</td>
-                        <td>{user.role || '-'}</td>
-                        <td>{user.rut || '-'}</td>
-                        <td>
-                          <UserStudySelect user={user} studies={studies} onAssign={handleAssignStudy} />
-                        </td>
-                        <td>
-                          {user.active === false ? (
-                            <span className="badge bg-secondary">Inactiva</span>
-                          ) : (
-                            <span className="badge bg-success">Activa</span>
-                          )}
-                        </td>
-                        <td className="text-end">
-                          <div className="btn-group btn-group-sm">
-                            <button className="btn btn-outline-primary" type="button" onClick={() => startUserEdit(user)}>
-                              Editar
-                            </button>
-                            <button
-                              className="btn btn-outline-secondary"
-                              type="button"
-                              onClick={() => handleResetPassword(user.id)}
-                            >
-                              Reset password
-                            </button>
-                            <button
-                              className={
-                                user.active === false ? 'btn btn-outline-success' : 'btn btn-outline-danger'
-                              }
-                              type="button"
-                              onClick={() => handleToggleUserActive(user)}
-                            >
-                              {user.active === false ? 'Activar' : 'Desactivar'}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                    {users.length === 0 ? (
-                      <tr>
-                        <td colSpan="8" className="text-muted">
-                          Sin usuarios disponibles.
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : null}
-
-      {activeModule === 'backup' ? (
-        <div className="card shadow-sm">
-          <div className="card-body">
-            <h5 className="card-title">Respaldo administrativo</h5>
-            <p className="text-muted">
-              Carga un JSON de respaldo administrativo, revisa test, evaluador, alumno y fecha,
-              y luego envialo al endpoint actual <code>/newevaluation</code> asociado a un estudio.
-            </p>
-
-            <div className="row g-3 mb-3">
-              <div className="col-12 col-md-4">
-                <label className="form-label">Estudio destino</label>
-                <select
-                  className="form-select"
-                  value={backupStudyId}
-                  onChange={event => setBackupStudyId(event.target.value)}
-                >
-                  <option value="">Selecciona estudio</option>
-                  {studies.map(study => (
-                    <option key={study.id} value={study.id}>
-                      {study.name} ({study.year})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="col-12 col-md-8">
-                <label className="form-label">Archivo JSON</label>
-                <input className="form-control" type="file" accept="application/json,.json" onChange={handleBackupFile} />
-                {backupImportFileName ? (
-                  <div className="form-text">Archivo cargado: {backupImportFileName}</div>
-                ) : null}
-              </div>
-            </div>
-
-            {backupImportErrors.length > 0 ? (
-              <div className="alert alert-warning">
-                <strong>Problemas detectados en el respaldo</strong>
-                <ul className="mb-0 mt-2 ps-3">
-                  {backupImportErrors.slice(0, 10).map(error => (
-                    <li key={error}>{error}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {backupImportRows.length > 0 ? (
-              <>
-                <div className="table-responsive mb-3">
-                  <table className="table table-sm table-hover align-middle">
-                    <thead>
-                      <tr>
-                        <th>#</th>
-                        <th>Test</th>
-                        <th>Evaluador</th>
-                        <th>Alumno</th>
-                        <th>Fecha</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {backupImportRows.map((row, index) => (
-                        <tr key={`${row.instrumentId}-${row.studentId}-${index}`}>
-                          <td>{index + 1}</td>
-                          <td>{row.instrumentName}</td>
-                          <td>{row.evaluatorName}</td>
-                          <td>{row.studentName}</td>
-                          <td>{row.testDate || '-'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <button className="btn btn-primary" type="button" onClick={handleSubmitBackup} disabled={isSubmittingBackup}>
-                  {isSubmittingBackup ? 'Enviando respaldo...' : 'Guardar respaldo en estudio seleccionado'}
-                </button>
-              </>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {activeModule === 'assignations' ? (
-        <div className="card shadow-sm">
-          <div className="card-body">
-            <h5 className="card-title">Asignaciones</h5>
-            <p className="text-muted mb-3">Consume GET/POST/DELETE de /api/admin/v1/assignations.</p>
-
-            <form className="row g-2 mb-3" onSubmit={handleCreateAssignation}>
-              <div className="col-12 col-md-4">
-                <select
-                  className="form-select"
-                  value={assignationForm.user_id}
-                  onChange={event =>
-                    setAssignationForm(current => ({ ...current, user_id: event.target.value }))
-                  }
-                >
-                  <option value="">Usuario</option>
-                  {assignationUsers.map(user => (
-                    <option key={user.id} value={user.id}>
-                      {user.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="col-12 col-md-3">
-                <select
-                  className="form-select"
-                  value={assignationForm.school_id}
-                  onChange={event =>
-                    setAssignationForm(current => ({ ...current, school_id: event.target.value }))
-                  }
-                >
-                  <option value="">Colegio (opcional)</option>
-                  {assignationSchools.map(school => (
-                    <option key={school.id} value={school.id}>
-                      {school.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="col-12 col-md-2">
-                <input
-                  className="form-control"
-                  placeholder="RUT alumno"
-                  value={assignationForm.student_rut}
-                  onChange={event =>
-                    setAssignationForm(current => ({ ...current, student_rut: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="col-6 col-md-2">
-                <input
-                  className="form-control"
-                  placeholder="Type ID"
-                  value={assignationForm.assignation_type_id}
-                  onChange={event =>
-                    setAssignationForm(current => ({ ...current, assignation_type_id: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="col-6 col-md-1">
-                <button className="btn btn-primary w-100" type="submit">
-                  Crear
-                </button>
-              </div>
-            </form>
-
-            {isLoadingAssignations ? (
-              <p className="text-muted">Cargando asignaciones...</p>
-            ) : (
-              <div className="table-responsive">
-                <table className="table table-sm table-hover align-middle">
-                  <thead>
-                    <tr>
-                      <th>ID</th>
-                      <th>Usuario</th>
-                      <th>Colegio</th>
-                      <th>Alumno</th>
-                      <th>Tipo</th>
-                      <th>Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {assignations.map(assignation => (
-                      <tr key={assignation.id}>
-                        <td>{assignation.id}</td>
-                        <td>{assignation.user_email || assignation.user_id}</td>
-                        <td>{assignation.school_name || assignation.school_id || '-'}</td>
-                        <td>
-                          {assignation.student_rut
-                            ? `${assignation.student_rut} (${assignation.student_name || '-'})`
-                            : '-'}
-                        </td>
-                        <td>{assignation.assignation_type_name || assignation.assignation_type_id}</td>
-                        <td>
-                          <button
-                            className="btn btn-sm btn-outline-danger"
-                            type="button"
-                            onClick={() => handleDeleteAssignation(assignation.id)}
-                          >
-                            Eliminar
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                    {assignations.length === 0 ? (
-                      <tr>
-                        <td colSpan="6" className="text-muted">
-                          Sin asignaciones disponibles.
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : null}
-
-      {activeModule === 'evaluatorTests' ? (
-        <EvaluatorTestsPanel studies={studies} schools={schools} />
-      ) : null}
-
-      {activeModule === 'notifications' ? <NotificationRecipientsPanel /> : null}
-    </section>
+      <AdminDrawer
+        open={Boolean(drawer)}
+        title={drawerContent.title}
+        subtitle={drawerContent.subtitle}
+        onClose={closeDrawer}
+      >
+        {feedbackAlert}
+        {drawerContent.form}
+      </AdminDrawer>
+    </div>
   )
 }
 

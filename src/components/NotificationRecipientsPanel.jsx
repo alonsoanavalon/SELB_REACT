@@ -127,101 +127,103 @@ function NotificationRecipientsPanel() {
   }
 
   return (
-    <div className="card shadow-sm">
-      <div className="card-body">
-        <h5 className="card-title">Avisos por correo</h5>
-        <p className="text-muted">
-          Estos correos reciben un aviso cuando alguien se asigna o cambia de estudio y cuando llegan
-          datos de evaluaciones (sin RUT ni resultados).
-        </p>
+    <div className="admin-section">
+      <header className="admin-section__header">
+        <div>
+          <h1>Avisos por correo</h1>
+          <p>
+            Estos correos reciben un aviso cuando alguien se asigna o cambia de estudio y cuando
+            llegan tests (sin RUT ni resultados).
+          </p>
+        </div>
+      </header>
 
-        {feedback.message ? (
-          <div className={`alert alert-${feedback.type}`} role="alert">
-            {feedback.message}
-          </div>
-        ) : null}
-        {loadError ? (
-          <div className="alert alert-danger" role="alert">
-            {loadError}
-          </div>
-        ) : null}
+      {feedback.message ? (
+        <div className={`alert alert-${feedback.type}`} role="alert">
+          {feedback.message}
+        </div>
+      ) : null}
+      {loadError ? (
+        <div className="alert alert-danger" role="alert">
+          {loadError}
+        </div>
+      ) : null}
 
-        <form className="row g-2 mb-3" onSubmit={handleAdd}>
-          <div className="col-12 col-md-6">
-            <input
-              type="text"
-              className="form-control"
-              aria-label="Correo del destinatario"
-              placeholder="correo@ejemplo.cl"
-              value={email}
-              onChange={event => setEmail(event.target.value)}
-            />
-          </div>
-          <div className="col-auto">
-            <button type="submit" className="btn btn-primary" disabled={isBusy}>
-              Agregar
-            </button>
-          </div>
-          <div className="col-auto">
-            <button type="button" className="btn btn-outline-secondary" onClick={handleTest} disabled={isBusy}>
-              Enviar correo de prueba
-            </button>
-          </div>
-        </form>
+      <form className="row g-2 mb-3" onSubmit={handleAdd}>
+        <div className="col-12 col-md-6">
+          <input
+            type="text"
+            className="form-control"
+            aria-label="Correo del destinatario"
+            placeholder="correo@ejemplo.cl"
+            value={email}
+            onChange={event => setEmail(event.target.value)}
+          />
+        </div>
+        <div className="col-auto">
+          <button type="submit" className="btn btn-primary" disabled={isBusy}>
+            Agregar
+          </button>
+        </div>
+        <div className="col-auto">
+          <button type="button" className="btn btn-outline-primary" onClick={handleTest} disabled={isBusy}>
+            Enviar correo de prueba
+          </button>
+        </div>
+      </form>
 
-        {isLoading ? (
-          <p className="text-muted">Cargando…</p>
-        ) : (
-          <div className="table-responsive">
-            <table className="table table-sm align-middle">
-              <thead>
-                <tr>
-                  <th>Correo</th>
-                  <th>Recibe avisos</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {recipients.map(recipient => (
-                  <tr key={recipient.id}>
-                    <td>{recipient.email}</td>
-                    <td>
-                      <div className="form-check form-switch m-0">
-                        <input
-                          className="form-check-input"
-                          type="checkbox"
-                          role="switch"
-                          aria-label={`Recibe avisos: ${recipient.email}`}
-                          checked={Boolean(recipient.active)}
-                          onChange={() => handleToggle(recipient)}
-                          disabled={isBusy}
-                        />
-                      </div>
-                    </td>
-                    <td className="text-end">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() => handleRemove(recipient)}
+      {isLoading ? (
+        <p className="text-muted">Cargando…</p>
+      ) : (
+        <div className="table-responsive">
+          <table className="table admin-table">
+            <thead>
+              <tr>
+                <th>Correo</th>
+                <th>Recibe avisos</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {recipients.map(recipient => (
+                <tr key={recipient.id}>
+                  <td>{recipient.email}</td>
+                  <td>
+                    <div className="form-check form-switch m-0">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        role="switch"
+                        aria-label={`Recibe avisos: ${recipient.email}`}
+                        checked={Boolean(recipient.active)}
+                        onChange={() => handleToggle(recipient)}
                         disabled={isBusy}
-                      >
-                        Quitar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {recipients.length === 0 && !loadError ? (
-                  <tr>
-                    <td colSpan="3" className="text-muted">
-                      Aún no hay destinatarios. Agrega al menos un correo.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                      />
+                    </div>
+                  </td>
+                  <td className="text-end">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger"
+                      onClick={() => handleRemove(recipient)}
+                      disabled={isBusy}
+                    >
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {recipients.length === 0 && !loadError ? (
+                <tr>
+                  <td colSpan="3" className="text-muted">
+                    Aún no hay destinatarios. Agrega al menos un correo.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

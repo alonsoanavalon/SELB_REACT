@@ -24,7 +24,7 @@ export default function UserStudySelect({ user, studies, onAssign }) {
 
   return (
     <select
-      className="form-select form-select-sm"
+      className={`form-select form-select-sm${current ? '' : ' is-missing'}`}
       aria-label={`Estudio de ${name}`}
       value={current ? String(current.id) : ''}
       onChange={handleChange}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import {
   getEvaluatorTestsSummary,
@@ -17,6 +17,7 @@ import {
   formatMoment,
   formatPersonName,
 } from '../services/evaluatorTestsExport'
+import { roleLabel } from '../services/adminPanel'
 
 const DETAIL_PREVIEW_LIMIT = 200
 
@@ -45,7 +46,8 @@ const downloadSheet = (rows, sheetName, filename) => {
   XLSX.writeFile(workbook, filename)
 }
 
-function EvaluatorTestsPanel({ studies = [], schools = [] }) {
+// `evaluator`: account whose detail opens by itself ("Ver sus tests" in Usuarios).
+function EvaluatorTestsPanel({ studies = [], schools = [], evaluator = null }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS)
   const [moments, setMoments] = useState([])
@@ -56,6 +58,8 @@ function EvaluatorTestsPanel({ studies = [], schools = [] }) {
   const [detail, setDetail] = useState({ rows: [], truncated: false })
   const [isLoadingDetail, setIsLoadingDetail] = useState(false)
   const [detailError, setDetailError] = useState('')
+  const [notice, setNotice] = useState('')
+  const detailRef = useRef(null)
 
   const loadSummary = useCallback(async nextFilters => {
     setIsLoadingSummary(true)
@@ -63,22 +67,44 @@ function EvaluatorTestsPanel({ studies = [], schools = [] }) {
     setSelectedEvaluator(null)
     setDetail({ rows: [], truncated: false })
     setDetailError('')
+    setNotice('')
 
     try {
       const response = await getEvaluatorTestsSummary(toQuery(nextFilters))
-      setSummary(Array.isArray(response.data) ? response.data : [])
+      const rows = Array.isArray(response.data) ? response.data : []
+      setSummary(rows)
       setAppliedFilters(nextFilters)
+      return rows
     } catch (error) {
       setSummary([])
       setSummaryError(extractErrorMessage(error, 'No fue posible cargar el resumen de tests.'))
+      return null
     } finally {
       setIsLoadingSummary(false)
     }
   }, [])
 
   useEffect(() => {
-    loadSummary(EMPTY_FILTERS)
-  }, [loadSummary])
+    let cancelled = false
+    loadSummary(EMPTY_FILTERS).then(rows => {
+      if (cancelled || !evaluator || !rows) return
+      const row = rows.find(item => Number(item.evaluatorId) === Number(evaluator.id))
+      if (row) {
+        handleShowDetail(row, EMPTY_FILTERS)
+      } else {
+        setNotice(`${formatPersonName(evaluator)} aún no ha enviado tests.`)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadSummary, evaluator]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (selectedEvaluator && detailRef.current && detailRef.current.scrollIntoView) {
+      detailRef.current.scrollIntoView({ block: 'start' })
+    }
+  }, [selectedEvaluator])
 
   useEffect(() => {
     if (!filters.studyId) {
@@ -122,16 +148,17 @@ function EvaluatorTestsPanel({ studies = [], schools = [] }) {
     loadSummary(EMPTY_FILTERS)
   }
 
-  const handleShowDetail = async evaluator => {
-    setSelectedEvaluator(evaluator)
+  const handleShowDetail = async (row, filtersInUse = appliedFilters) => {
+    setSelectedEvaluator(row)
+    setNotice('')
     setDetail({ rows: [], truncated: false })
     setDetailError('')
     setIsLoadingDetail(true)
 
     try {
       const response = await listEvaluatorTests({
-        ...toQuery(appliedFilters),
-        evaluatorId: evaluator.evaluatorId,
+        ...toQuery(filtersInUse),
+        evaluatorId: row.evaluatorId,
       })
       setDetail({
         rows: Array.isArray(response.data) ? response.data : [],
@@ -155,244 +182,252 @@ function EvaluatorTestsPanel({ studies = [], schools = [] }) {
   const previewRows = detail.rows.slice(0, DETAIL_PREVIEW_LIMIT)
 
   return (
-    <div className="card shadow-sm">
-      <div className="card-body">
-        <h5 className="card-title">Tests por evaluador</h5>
-        <p className="text-muted mb-3">
-          Cantidad de tests enviados por cada evaluador. Las fechas corresponden al momento en que
-          se guardó el test.
-        </p>
+    <div className="admin-section">
+      <header className="admin-section__header">
+        <div>
+          <h1>Tests por evaluador</h1>
+          <p>
+            Cantidad de tests enviados por cada evaluador. Las fechas corresponden al momento en que
+            se guardó el test.
+          </p>
+        </div>
+      </header>
 
-        <form className="row g-2 mb-3" onSubmit={handleSearch}>
-          <div className="col-12 col-md-4">
-            <label className="form-label" htmlFor="evaluator-tests-study">Estudio</label>
-            <select
-              id="evaluator-tests-study"
-              className="form-select form-select-sm"
-              value={filters.studyId}
-              onChange={event => updateFilter('studyId', event.target.value)}
-            >
-              <option value="">Todos</option>
-              {studies.map(study => (
-                <option key={study.id} value={study.id}>
-                  {study.name} ({study.year})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="col-12 col-md-4">
-            <label className="form-label" htmlFor="evaluator-tests-moment">Momento</label>
-            <select
-              id="evaluator-tests-moment"
-              className="form-select form-select-sm"
-              value={filters.momentId}
-              disabled={!filters.studyId}
-              onChange={event => updateFilter('momentId', event.target.value)}
-            >
-              <option value="">Todos</option>
-              {moments.map(moment => (
-                <option key={moment.id} value={moment.id}>
-                  {formatMoment({
-                    momentId: moment.id,
-                    momentBegin: moment.begin,
-                    momentUntil: moment.until,
-                  })}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="col-12 col-md-4">
-            <label className="form-label" htmlFor="evaluator-tests-school">Colegio</label>
-            <select
-              id="evaluator-tests-school"
-              className="form-select form-select-sm"
-              value={filters.schoolId}
-              onChange={event => updateFilter('schoolId', event.target.value)}
-            >
-              <option value="">Todos</option>
-              {schools.map(school => (
-                <option key={school.id} value={school.id}>
-                  {school.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="col-6 col-md-3">
-            <label className="form-label" htmlFor="evaluator-tests-from">Desde</label>
-            <input
-              id="evaluator-tests-from"
-              className="form-control form-control-sm"
-              type="date"
-              value={filters.from}
-              onChange={event => updateFilter('from', event.target.value)}
-            />
-          </div>
-          <div className="col-6 col-md-3">
-            <label className="form-label" htmlFor="evaluator-tests-to">Hasta</label>
-            <input
-              id="evaluator-tests-to"
-              className="form-control form-control-sm"
-              type="date"
-              value={filters.to}
-              onChange={event => updateFilter('to', event.target.value)}
-            />
-          </div>
-          <div className="col-12 col-md-6 d-flex align-items-end gap-2">
-            <button className="btn btn-sm btn-primary" type="submit" disabled={isLoadingSummary}>
-              Buscar
-            </button>
-            <button
-              className="btn btn-sm btn-outline-secondary"
-              type="button"
-              onClick={handleClear}
-              disabled={isLoadingSummary}
-            >
-              Limpiar
-            </button>
-          </div>
-        </form>
-
-        {summaryError ? (
-          <div className="alert alert-danger" role="alert">
-            {summaryError}
-          </div>
-        ) : null}
-
-        <div className="d-flex justify-content-between align-items-center mb-2">
-          <h6 className="m-0">Resumen por evaluador</h6>
-          <button
-            className="btn btn-sm btn-outline-success"
-            type="button"
-            onClick={handleDownloadSummary}
-            disabled={isLoadingSummary || summary.length === 0}
+      <form className="row g-2 mb-3" onSubmit={handleSearch}>
+        <div className="col-12 col-md-4">
+          <label className="form-label" htmlFor="evaluator-tests-study">Estudio</label>
+          <select
+            id="evaluator-tests-study"
+            className="form-select"
+            value={filters.studyId}
+            onChange={event => updateFilter('studyId', event.target.value)}
           >
-            Descargar Excel
+            <option value="">Todos</option>
+            {studies.map(study => (
+              <option key={study.id} value={study.id}>
+                {study.name} ({study.year})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="col-12 col-md-4">
+          <label className="form-label" htmlFor="evaluator-tests-moment">Momento</label>
+          <select
+            id="evaluator-tests-moment"
+            className="form-select"
+            value={filters.momentId}
+            disabled={!filters.studyId}
+            onChange={event => updateFilter('momentId', event.target.value)}
+          >
+            <option value="">Todos</option>
+            {moments.map(moment => (
+              <option key={moment.id} value={moment.id}>
+                {formatMoment({
+                  momentId: moment.id,
+                  momentBegin: moment.begin,
+                  momentUntil: moment.until,
+                })}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="col-12 col-md-4">
+          <label className="form-label" htmlFor="evaluator-tests-school">Colegio</label>
+          <select
+            id="evaluator-tests-school"
+            className="form-select"
+            value={filters.schoolId}
+            onChange={event => updateFilter('schoolId', event.target.value)}
+          >
+            <option value="">Todos</option>
+            {schools.map(school => (
+              <option key={school.id} value={school.id}>
+                {school.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="col-6 col-md-3">
+          <label className="form-label" htmlFor="evaluator-tests-from">Desde</label>
+          <input
+            id="evaluator-tests-from"
+            className="form-control"
+            type="date"
+            value={filters.from}
+            onChange={event => updateFilter('from', event.target.value)}
+          />
+        </div>
+        <div className="col-6 col-md-3">
+          <label className="form-label" htmlFor="evaluator-tests-to">Hasta</label>
+          <input
+            id="evaluator-tests-to"
+            className="form-control"
+            type="date"
+            value={filters.to}
+            onChange={event => updateFilter('to', event.target.value)}
+          />
+        </div>
+        <div className="col-12 col-md-6 d-flex align-items-end gap-2">
+          <button className="btn btn-primary" type="submit" disabled={isLoadingSummary}>
+            Buscar
+          </button>
+          <button
+            className="btn btn-outline-primary"
+            type="button"
+            onClick={handleClear}
+            disabled={isLoadingSummary}
+          >
+            Limpiar
           </button>
         </div>
+      </form>
 
-        {isLoadingSummary ? (
-          <p className="text-muted">Cargando resumen...</p>
-        ) : (
-          <div className="table-responsive">
-            <table className="table table-sm table-striped align-middle">
-              <thead>
-                <tr>
-                  {SUMMARY_HEADERS.map(header => (
-                    <th key={header}>{header}</th>
-                  ))}
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {summary.map(row => (
-                  <tr key={row.evaluatorId}>
-                    <td>
-                      {formatPersonName(row)}
-                      {Number(row.active) === 0 ? ' (inactiva)' : ''}
-                    </td>
-                    <td>{row.email}</td>
-                    <td>{row.role}</td>
-                    <td>{row.tests}</td>
-                    <td>{row.students}</td>
-                    <td>{formatDateTime(row.firstDate)}</td>
-                    <td>{formatDateTime(row.lastDate)}</td>
-                    <td className="text-end">
-                      <button
-                        className="btn btn-sm btn-outline-primary"
-                        type="button"
-                        onClick={() => handleShowDetail(row)}
-                      >
-                        Ver detalle
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {summary.length === 0 && !summaryError ? (
-                  <tr>
-                    <td colSpan={SUMMARY_HEADERS.length + 1} className="text-muted">
-                      Sin tests para los filtros seleccionados.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-        )}
+      {notice ? (
+        <div className="alert alert-info" role="status">
+          {notice}
+        </div>
+      ) : null}
 
-        {selectedEvaluator ? (
-          <div className="mt-4">
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <h6 className="m-0">
-                Detalle de {formatPersonName(selectedEvaluator)} ({selectedEvaluator.tests} tests)
-              </h6>
-              <button
-                className="btn btn-sm btn-outline-success"
-                type="button"
-                onClick={handleDownloadDetail}
-                disabled={isLoadingDetail || detail.rows.length === 0}
-              >
-                Descargar Excel
-              </button>
-            </div>
+      {summaryError ? (
+        <div className="alert alert-danger" role="alert">
+          {summaryError}
+        </div>
+      ) : null}
 
-            {detailError ? (
-              <div className="alert alert-danger" role="alert">
-                {detailError}
-              </div>
-            ) : null}
-
-            {detail.truncated ? (
-              <div className="alert alert-warning" role="alert">
-                Hay más de {detail.rows.length} tests; se muestran y exportan solo los{' '}
-                {detail.rows.length} más recientes. Acota el rango de fechas para ver el resto.
-              </div>
-            ) : null}
-
-            {isLoadingDetail ? (
-              <p className="text-muted">Cargando detalle...</p>
-            ) : (
-              <>
-                {detail.rows.length > DETAIL_PREVIEW_LIMIT ? (
-                  <p className="text-muted small">
-                    Mostrando {DETAIL_PREVIEW_LIMIT} de {detail.rows.length}; el Excel incluye todos.
-                  </p>
-                ) : null}
-                <div className="table-responsive">
-                  <table className="table table-sm table-striped align-middle">
-                    <thead>
-                      <tr>
-                        {DETAIL_HEADERS.map(header => (
-                          <th key={header}>{header}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {previewRows.map(row => (
-                        <tr key={row.testId}>
-                          <td>{formatDateTime(row.savedAt)}</td>
-                          <td>{row.instrumentName}</td>
-                          <td>{`${row.studentName} ${row.studentSurname}`.trim()}</td>
-                          <td>{row.schoolName}</td>
-                          <td>{formatCourse(row)}</td>
-                          <td>{row.studyName}</td>
-                          <td>{formatMoment(row)}</td>
-                        </tr>
-                      ))}
-                      {previewRows.length === 0 && !detailError ? (
-                        <tr>
-                          <td colSpan={DETAIL_HEADERS.length} className="text-muted">
-                            Sin tests para este evaluador con los filtros aplicados.
-                          </td>
-                        </tr>
-                      ) : null}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
-        ) : null}
+      <div className="d-flex justify-content-between align-items-center mb-2">
+        <h2>Resumen por evaluador</h2>
+        <button
+          className="btn btn-sm btn-outline-primary"
+          type="button"
+          onClick={handleDownloadSummary}
+          disabled={isLoadingSummary || summary.length === 0}
+        >
+          Descargar Excel
+        </button>
       </div>
+
+      {isLoadingSummary ? (
+        <p className="text-muted">Cargando resumen...</p>
+      ) : (
+        <div className="table-responsive">
+          <table className="table admin-table">
+            <thead>
+              <tr>
+                {SUMMARY_HEADERS.map(header => (
+                  <th key={header}>{header}</th>
+                ))}
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {summary.map(row => (
+                <tr key={row.evaluatorId}>
+                  <td>
+                    {formatPersonName(row)}
+                    {Number(row.active) === 0 ? ' (inactiva)' : ''}
+                  </td>
+                  <td>{row.email}</td>
+                  <td>{roleLabel(row.role)}</td>
+                  <td>{row.tests}</td>
+                  <td>{row.students}</td>
+                  <td>{formatDateTime(row.firstDate)}</td>
+                  <td>{formatDateTime(row.lastDate)}</td>
+                  <td className="text-end">
+                    <button
+                      className="btn btn-sm btn-outline-primary"
+                      type="button"
+                      onClick={() => handleShowDetail(row)}
+                    >
+                      Ver detalle
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {summary.length === 0 && !summaryError ? (
+                <tr>
+                  <td colSpan={SUMMARY_HEADERS.length + 1} className="text-muted">
+                    Sin tests para los filtros seleccionados.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {selectedEvaluator ? (
+        <div className="mt-4" ref={detailRef}>
+          <div className="d-flex justify-content-between align-items-center mb-2">
+            <h2>
+              Detalle de {formatPersonName(selectedEvaluator)} ({selectedEvaluator.tests} tests)
+            </h2>
+            <button
+              className="btn btn-sm btn-outline-primary"
+              type="button"
+              onClick={handleDownloadDetail}
+              disabled={isLoadingDetail || detail.rows.length === 0}
+            >
+              Descargar Excel
+            </button>
+          </div>
+
+          {detailError ? (
+            <div className="alert alert-danger" role="alert">
+              {detailError}
+            </div>
+          ) : null}
+
+          {detail.truncated ? (
+            <div className="alert alert-warning" role="alert">
+              Hay más de {detail.rows.length} tests; se muestran y exportan solo los{' '}
+              {detail.rows.length} más recientes. Acota el rango de fechas para ver el resto.
+            </div>
+          ) : null}
+
+          {isLoadingDetail ? (
+            <p className="text-muted">Cargando detalle...</p>
+          ) : (
+            <>
+              {detail.rows.length > DETAIL_PREVIEW_LIMIT ? (
+                <p className="text-muted small">
+                  Mostrando {DETAIL_PREVIEW_LIMIT} de {detail.rows.length}; el Excel incluye todos.
+                </p>
+              ) : null}
+              <div className="table-responsive">
+                <table className="table admin-table">
+                  <thead>
+                    <tr>
+                      {DETAIL_HEADERS.map(header => (
+                        <th key={header}>{header}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {previewRows.map(row => (
+                      <tr key={row.testId}>
+                        <td>{formatDateTime(row.savedAt)}</td>
+                        <td>{row.instrumentName}</td>
+                        <td>{`${row.studentName} ${row.studentSurname}`.trim()}</td>
+                        <td>{row.schoolName}</td>
+                        <td>{formatCourse(row)}</td>
+                        <td>{row.studyName}</td>
+                        <td>{formatMoment(row)}</td>
+                      </tr>
+                    ))}
+                    {previewRows.length === 0 && !detailError ? (
+                      <tr>
+                        <td colSpan={DETAIL_HEADERS.length} className="text-muted">
+                          Sin tests para este evaluador con los filtros aplicados.
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }
