@@ -1,0 +1,12 @@
+/* Shared buttons and fields. Only the screens listed here: the tests keep their own look.
+   Add the class "selb-ui" to the root of any other screen that should match. */
+:is(.selb-ui, .admin-panel, .admin-drawer, .dashboard-home, .reports-page, .operations-page, .student-selection, .study-selector, .signin, .password-form) {
+  --selb-blue: #1769c2;
+  --selb-blue-dark: #0f4c90;
+  --selb-selected: #e6f0fb;
+}
+:is(.selb-ui, .admin-panel, .admin-drawer, .dashboard-home, .reports-page, .operations-page, .student-selection, .study-selector, .signin, .password-form) .btn { --bs-btn-border-radius: .45rem; --bs-btn-font-weight: 600; }
+:is(.selb-ui, .admin-panel, .admin-drawer, .dashboard-home, .reports-page, .operations-page, .student-selection, .study-selector, .signin, .password-form) .btn-primary { --bs-btn-bg: var(--selb-blue); --bs-btn-border-color: var(--selb-blue); --bs-btn-hover-bg: #1258a5; --bs-btn-hover-border-color: #1258a5; --bs-btn-active-bg: var(--selb-blue-dark); --bs-btn-active-border-color: var(--selb-blue-dark); --bs-btn-disabled-bg: var(--selb-blue); --bs-btn-disabled-border-color: var(--selb-blue); }
+:is(.selb-ui, .admin-panel, .admin-drawer, .dashboard-home, .reports-page, .operations-page, .student-selection, .study-selector, .signin, .password-form) .btn-outline-primary { --bs-btn-color: var(--selb-blue); --bs-btn-border-color: #b5cdea; --bs-btn-bg: #fff; --bs-btn-hover-color: var(--selb-blue-dark); --bs-btn-hover-bg: var(--selb-selected); --bs-btn-hover-border-color: #8fb4e0; --bs-btn-active-color: var(--selb-blue-dark); --bs-btn-active-bg: var(--selb-selected); --bs-btn-active-border-color: #8fb4e0; --bs-btn-disabled-color: var(--selb-blue); --bs-btn-disabled-border-color: #b5cdea; }
+:is(.selb-ui, .admin-panel, .admin-drawer, .dashboard-home, .reports-page, .operations-page, .student-selection, .study-selector, .signin, .password-form) :is(.form-control, .form-select) { border-color: #c3cfde; border-radius: .45rem; }
+:is(.selb-ui, .admin-panel, .admin-drawer, .dashboard-home, .reports-page, .operations-page, .student-selection, .study-selector, .signin, .password-form) :is(.form-control, .form-select):focus { border-color: var(--selb-blue); box-shadow: 0 0 0 .2rem rgba(23, 105, 194, .2); }

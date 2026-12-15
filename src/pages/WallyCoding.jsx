@@ -162,7 +162,7 @@ export default function WallyCoding() {
 
     if (evaluation && selected) {
         return (
-            <main style={styles.page}>
+            <main className="selb-ui" style={styles.page}>
                 <button type="button" className="btn btn-link px-0" onClick={() => { setEvaluation(null); setSelected(null); setMessage(null); }}>
                     ← Volver a la lista
                 </button>
@@ -188,7 +188,7 @@ export default function WallyCoding() {
     }
 
     return (
-        <main style={styles.page}>
+        <main className="selb-ui" style={styles.page}>
             <p className="text-uppercase text-primary fw-bold" style={{ fontSize: '0.8rem', letterSpacing: '0.08em' }}>Codificación</p>
             <h1 style={{ fontSize: '1.75rem' }}>Wally Niños y Wally Niñas</h1>
             <p>Elige el instrumento, el estudio y el momento para ver las tomas y codificar sus respuestas.</p>

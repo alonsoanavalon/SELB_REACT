@@ -12,6 +12,7 @@ import {
 /* Styles */
 import './App.css';
 import './css/styles.css';
+import './css/ui.css';
 /* Components */
 import HomePage from './pages/HomePage';
 import NotFoundPage from './pages/NotFoundPage';

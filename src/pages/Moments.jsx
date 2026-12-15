@@ -1,4 +1,4 @@
-import React, {Fragment, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {get, del, set} from 'idb-keyval'
 import axios from 'axios';
 import Swal from 'sweetalert2'
@@ -71,7 +71,7 @@ export default function Excel () {
     }
 
     return (
-        <Fragment>
+        <div className="selb-ui">
     
             { moments.length > 0 &&
              <table className="table table-moments">
@@ -98,6 +98,6 @@ export default function Excel () {
          </table> 
          }
            
-        </Fragment>
+        </div>
     )
 }
