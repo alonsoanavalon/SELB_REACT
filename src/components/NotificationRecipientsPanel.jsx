@@ -105,11 +105,11 @@ function NotificationRecipientsPanel() {
       const result = response.data || {}
       if (result.sent) {
         setFeedback({ type: 'success', message: 'Correo de prueba enviado a los destinatarios activos.' })
-      } else if (result.skipped === 'SMTP_NOT_CONFIGURED') {
+      } else if (result.skipped === 'MAIL_NOT_CONFIGURED') {
         setFeedback({
           type: 'warning',
           message:
-            'El envío de correos no está configurado en el servidor (faltan SMTP_USER y SMTP_APP_PASSWORD). No se envió nada.',
+            'El envío de correos no está configurado en el servidor (faltan BREVO_API_KEY y NOTIFY_FROM_EMAIL). No se envió nada.',
         })
       } else if (result.skipped === 'NO_ACTIVE_RECIPIENTS') {
         setFeedback({ type: 'warning', message: 'No hay destinatarios activos: no se envió nada.' })

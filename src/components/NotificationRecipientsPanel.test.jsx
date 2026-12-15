@@ -114,7 +114,7 @@ test('sends a test e-mail and reports each outcome', async () => {
   fireEvent.click(button)
   expect(await screen.findByText('Correo de prueba enviado a los destinatarios activos.')).toBeInTheDocument()
 
-  sendNotificationTestEmail.mockResolvedValueOnce({ data: { sent: false, skipped: 'SMTP_NOT_CONFIGURED' }, error: null })
+  sendNotificationTestEmail.mockResolvedValueOnce({ data: { sent: false, skipped: 'MAIL_NOT_CONFIGURED' }, error: null })
   fireEvent.click(button)
   expect(await screen.findByText(/El envío de correos no está configurado en el servidor/)).toBeInTheDocument()
 
@@ -122,7 +122,7 @@ test('sends a test e-mail and reports each outcome', async () => {
   fireEvent.click(button)
   expect(await screen.findByText('No hay destinatarios activos: no se envió nada.')).toBeInTheDocument()
 
-  sendNotificationTestEmail.mockRejectedValueOnce(apiError(502, 'SMTP_SEND_FAILED', 'The test e-mail could not be sent'))
+  sendNotificationTestEmail.mockRejectedValueOnce(apiError(502, 'MAIL_SEND_FAILED', 'The test e-mail could not be sent'))
   fireEvent.click(button)
   expect(await screen.findByText('No se pudo enviar el correo de prueba. Revisa la configuración del servidor.')).toBeInTheDocument()
 })
