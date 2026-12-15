@@ -23,6 +23,11 @@ export async function countPending() {
   return (await readPending()).length;
 }
 
+// One key per pending test, to tell a newly finished test from the known ones.
+export async function listPendingKeys() {
+  return (await readPending()).map((test) => JSON.stringify(test));
+}
+
 export function hasSession() {
   const cookies = new Cookies();
   return Boolean(cookies.get('id') || window.localStorage.getItem(SESSION_TOKEN_KEY));

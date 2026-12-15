@@ -3,7 +3,7 @@ import { get, set } from 'idb-keyval';
 import Swal from 'sweetalert2';
 import DashboardHome from '../components/DashboardHome';
 import { DASHBOARD_SUMMARY_KEY } from '../services/dashboardSummary';
-import { countPending, describeResult, sendPending } from '../services/pendingTests';
+import { PENDING_CHANGED_EVENT, countPending, describeResult, sendPending } from '../services/pendingTests';
 import { OPEN_STUDY_SELECTOR_EVENT, readSelectedStudy } from '../services/studySelection';
 
 const CATALOG_KEYS = ['schools', 'courses', 'students', 'instruments'];
@@ -98,12 +98,19 @@ export default function HomePage() {
     const handleOffline = () => setOnline(false);
     const handleSummary = (event) => setRemoteSummary(event.detail);
 
+    const handlePendingChanged = async () => {
+      const remaining = await get('completedTests');
+      if (active) setPendingTests(Array.isArray(remaining) ? remaining : []);
+    };
+
+    window.addEventListener(PENDING_CHANGED_EVENT, handlePendingChanged);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('selb:dashboard-summary', handleSummary);
 
     return () => {
       active = false;
+      window.removeEventListener(PENDING_CHANGED_EVENT, handlePendingChanged);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('selb:dashboard-summary', handleSummary);
