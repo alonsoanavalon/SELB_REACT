@@ -4,8 +4,6 @@ import Cookies from 'universal-cookie'
 import { set } from 'idb-keyval'
 import { WelcomeMessage } from './style.js'
 import { saveSessionToken } from '../services/session'
-import { errorCodeFrom } from '../services/passwordRules'
-import PasswordForm from '../components/PasswordForm'
 
 const cookies = new Cookies();
 
@@ -15,9 +13,6 @@ export default function Login () {
 
 
     const [isLogin, setIsLogin] = useState('')
-    // Set when the account must create a new password before entering (SEC-006).
-    const [changeToken, setChangeToken] = useState(null)
-    const [loginEmail, setLoginEmail] = useState('')
 
 
     async function completeLogin (data) {
@@ -33,24 +28,6 @@ export default function Login () {
       cookies.set('email', data.email, {path:"/" ,sameSite: 'lax', maxAge: 31536000 })
       setIsLogin(true)
       window.location.href = "/"
-    }
-
-    async function createRequiredPassword ({ newPassword }) {
-      try {
-        const response = await axios.post(`${process.env.REACT_APP_API_URL}/password/required`, {
-          changeToken,
-          newPassword
-        }, { withCredentials: true })
-        await completeLogin(response.data)
-        return null
-      } catch (error) {
-        const code = errorCodeFrom(error)
-        if (code === 'CHANGE_PERMIT_INVALID') {
-          setIsLogin('expired')
-          setChangeToken(null)
-        }
-        return code || 'UNKNOWN'
-      }
     }
 
       function validateLogin (e) {
@@ -78,10 +55,7 @@ export default function Login () {
           return response.data
         })
         .then(data => {
-          if (data.passwordChangeRequired) {
-            setLoginEmail(user.username || '')
-            setChangeToken(data.changeToken)
-          } else if (data.accountInactive) {
+          if (data.accountInactive) {
             setIsLogin('inactive')
           } else if (!data.status) {
 
@@ -103,19 +77,6 @@ export default function Login () {
 
       }
 
-
-      if (changeToken) {
-        return (
-          <div className="signin">
-            <div className="signin-form">
-              <img src="/logo.png" alt="logo"/>
-              <h2 className="signin-title">Crea tu nueva contraseña</h2>
-              <p>Por seguridad, debes crear una contraseña nueva antes de continuar.</p>
-              <PasswordForm email={loginEmail} submitLabel="Guardar y entrar" onSubmit={createRequiredPassword} />
-            </div>
-          </div>
-        )
-      }
 
       return (
 
@@ -161,13 +122,8 @@ durante Japi</li>
                 <div className="alert alert-warning" role="alert">
                   <strong>Correo o contraseña incorrectos.</strong>
                   <br />
-                  Por seguridad actualizamos SELB y tu contraseña anterior ya no funciona.
-                  Si aún no tienes una contraseña temporal, pide una contraseña temporal al administrador de SELB.
+                  Si no tienes tu contraseña o la olvidaste, pídela al administrador de SELB.
                 </div>
-              }
-              {
-                isLogin === 'expired' &&
-                <div className="alert alert-warning" role="alert">El tiempo para crear la contraseña expiró. Vuelve a iniciar sesión.</div>
               }
               {
                 isLogin === 'inactive' &&

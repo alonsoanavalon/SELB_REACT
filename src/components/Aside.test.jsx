@@ -28,12 +28,13 @@ describe('Aside menu by role', () => {
     renderAs('Evaluator');
     await waitFor(() => expect(get).toHaveBeenCalledWith('userData'));
     expect(await screen.findByText('Apoderados')).toBeInTheDocument();
-    for (const item of ['Inicio', 'Mis alumnos', 'Respaldo', 'Cambiar contraseña']) {
+    for (const item of ['Inicio', 'Mis alumnos', 'Respaldo']) {
       expect(screen.getByText(item)).toBeInTheDocument();
     }
     expect(screen.queryByText('Datos')).not.toBeInTheDocument();
     expect(screen.queryByText('Ingresos')).not.toBeInTheDocument();
     expect(screen.queryByText('Administración')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cambiar contraseña')).not.toBeInTheDocument();
   });
 
   test('a role refreshed from the API updates the open menu', async () => {

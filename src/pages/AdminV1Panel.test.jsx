@@ -94,19 +94,20 @@ test('highlights who has no study', async () => {
   expect(screen.getByLabelText('Estudio de Carla Muñoz')).not.toHaveClass('is-missing')
 })
 
-test('creates a user without gender', async () => {
-  api.createUser.mockResolvedValue({ data: { id: 13 } })
+test('creates a user without gender and shows the generated password', async () => {
+  api.createUser.mockResolvedValue({ data: { id: 13, temporaryPassword: 'gen-456' } })
   await open()
   fireEvent.click(screen.getByRole('button', { name: 'Crear usuario' }))
   type('Nombre', 'Luz')
   type('Correo', 'luz@example.test')
-  type(/Contraseña temporal/, 'temporal1')
+  expect(within(screen.getByRole('dialog')).queryByLabelText(/contraseña/i)).not.toBeInTheDocument()
   submit('Crear usuario')
 
-  expect(await screen.findByText('Cuenta de Luz creada.')).toBeInTheDocument()
+  expect(await screen.findByText('Cuenta de Luz creada. Contraseña: gen-456 (cópiala ahora, no se puede volver a ver).')).toBeInTheDocument()
   expect(api.createUser).toHaveBeenCalledWith(
     expect.objectContaining({ name: 'Luz', email: 'luz@example.test', role: 'Evaluator', gender: null })
   )
+  expect(api.createUser.mock.calls[0][0]).not.toHaveProperty('password')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
 
@@ -118,16 +119,17 @@ test('keeps the form open with the error when saving fails', async () => {
   submit('Guardar cambios')
 
   expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Correo repetido')
-  expect(api.updateUser).toHaveBeenCalledWith(10, expect.objectContaining({ name: 'Carla B', password: '' }))
+  expect(api.updateUser).toHaveBeenCalledWith(10, expect.objectContaining({ name: 'Carla B' }))
+  expect(api.updateUser.mock.calls[0][1]).not.toHaveProperty('password')
   expect(within(screen.getByRole('dialog')).getByLabelText('Nombre')).toHaveValue('Carla B')
 })
 
-test('the row menu resets the password and shows the temporary one', async () => {
+test('the row menu resets the password and shows the generated one', async () => {
   api.resetUserPassword.mockResolvedValue({ data: { temporaryPassword: 'abc-123' } })
   await open()
   fireEvent.click(await openMenu('Carla Muñoz'))
 
-  expect(await screen.findByText('Contraseña temporal de Carla Muñoz: abc-123')).toBeInTheDocument()
+  expect(await screen.findByText('Contraseña de Carla Muñoz: abc-123 (cópiala ahora, no se puede volver a ver).')).toBeInTheDocument()
   expect(api.resetUserPassword).toHaveBeenCalledWith(10)
 })
 

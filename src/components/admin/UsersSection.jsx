@@ -199,21 +199,6 @@ export function UserForm({ form, roles, isEditing, onChange, onSubmit, onClose }
           onChange={set('email')}
         />
       </Field>
-      <Field
-        label={isEditing ? 'Nueva contraseña (opcional)' : 'Contraseña temporal'}
-        hint="Mínimo 6 caracteres. La persona deberá crear una propia al entrar."
-        className="is-wide"
-      >
-        <input
-          className="form-control"
-          type="password"
-          required={!isEditing}
-          minLength="6"
-          autoComplete="new-password"
-          value={form.password}
-          onChange={set('password')}
-        />
-      </Field>
       <Field label="Rol">
         <select className="form-select" value={form.role} onChange={set('role')}>
           {roles.map(role => (
@@ -236,6 +221,9 @@ export function UserForm({ form, roles, isEditing, onChange, onSubmit, onClose }
       <Field label="Enlace a una foto (opcional)" className="is-wide">
         <input className="form-control" value={form.picture} onChange={set('picture')} />
       </Field>
+      {isEditing ? null : (
+        <p className="admin-muted is-wide">SELB genera la contraseña y la muestra al crear la cuenta.</p>
+      )}
       <DrawerActions submitLabel={isEditing ? 'Guardar cambios' : 'Crear usuario'} onClose={onClose} />
     </form>
   )

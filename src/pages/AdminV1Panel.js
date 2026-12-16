@@ -51,6 +51,9 @@ import { OPEN_ENDED_DATE, knownOptions, numberMoments, personName } from '../ser
 import { authHeaders } from '../services/session'
 import '../css/admin.css'
 
+// Only its hash is stored, so a generated password is shown once.
+const COPY_PASSWORD_HINT = '(cópiala ahora, no se puede volver a ver).'
+
 const DEFAULT_USER_ROLES = [ROLES.ADMIN, ROLES.EVALUATOR, ROLES.TEACHER, ROLES.PARENT]
 
 const initialStudyForm = {
@@ -92,7 +95,6 @@ const initialStudentForm = {
 
 const initialUserForm = {
   email: '',
-  password: '',
   name: '',
   surname: '',
   role: ROLES.EVALUATOR,
@@ -192,7 +194,6 @@ const mapStudentToForm = student => ({
 
 const mapUserToForm = user => ({
   email: user.email || '',
-  password: '',
   name: user.name || '',
   surname: user.surname || '',
   role: user.role || ROLES.EVALUATOR,
@@ -1062,8 +1063,11 @@ function AdminV1Panel() {
         await updateUser(editingUserId, payload)
         setFeedback({ type: 'success', message: `Cuenta de ${personName(userForm)} actualizada.` })
       } else {
-        await createUser(payload)
-        setFeedback({ type: 'success', message: `Cuenta de ${personName(userForm)} creada.` })
+        const response = await createUser(payload)
+        setFeedback({
+          type: 'success',
+          message: `Cuenta de ${personName(userForm)} creada. Contraseña: ${response.data.temporaryPassword} ${COPY_PASSWORD_HINT}`,
+        })
       }
 
       setDrawer(null)
@@ -1140,8 +1144,8 @@ function AdminV1Panel() {
       setFeedback({
         type: 'success',
         message: temporaryPassword
-          ? `Contraseña temporal de ${personName(user)}: ${temporaryPassword}`
-          : `Contraseña temporal creada para ${personName(user)}.`,
+          ? `Contraseña de ${personName(user)}: ${temporaryPassword} ${COPY_PASSWORD_HINT}`
+          : `Contraseña creada para ${personName(user)}.`,
       })
     } catch (error) {
       setFeedback({
