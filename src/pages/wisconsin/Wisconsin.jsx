@@ -774,7 +774,12 @@ function Wisconsin() {
       return array;
     };
 
-    const arregloAleatorio = shuffleArray(combinado);
+    // Each rule numbers its own deck from the same id, so the mixed cards get a new one:
+    // answers are stored by id and a shared one overwrites another card.
+    const arregloAleatorio = shuffleArray(combinado).map((card, index) => ({
+      ...card,
+      id: index + 25,
+    }));
 
     setFormaSections(randomFormaSections);
     setColorSections(randomColorSections);
