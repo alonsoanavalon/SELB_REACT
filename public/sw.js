@@ -1,4 +1,4 @@
-const cacheData = "app-v2.0.28";
+const cacheData = "app-v2.0.29";
 const cachePrefix = "app-v";
 const appShell = "/index.html";
 const coreResources = [

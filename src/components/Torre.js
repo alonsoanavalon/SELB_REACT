@@ -611,7 +611,6 @@ export default function Torre() {
   }
 
   const onDragEnd = (result, droppables) => {
-    const correctOrder = isCorrectAnswer();
     if (result.destination?.droppableId) {
       const sourceId = result.source.droppableId;
       const destinationId = result.destination.droppableId;
@@ -620,9 +619,11 @@ export default function Torre() {
       setDroppables(updatedDroppables);
     }
 
+    // Out of time, this move closes the exercise. It must advance only once, also
+    // when it solves it, and must not count as a move of the next exercise.
     if (isTimeOut) {
-      setIsTimeOut(prevValue => !prevValue);
-      finishStep(false, correctOrder);
+      finishStep(false, isCorrectAnswer());
+      return;
     }
 
     setTries(prevTries => prevTries +1)
@@ -813,6 +814,8 @@ export default function Torre() {
     setIsReset(0)
     setFirstTouchTimer(0)
     setTimer(0)
+    // However the exercise ended, the next one starts with its own time.
+    setIsTimeOut(false)
     setActiveTimer(false)
     setCorrectAnswer(false)
   }
@@ -1056,6 +1059,8 @@ export default function Torre() {
               onClick={
                 (e) => {
                   e.preventDefault();
+                  // Already solved: it is about to advance by itself.
+                  if (finishedStep) return;
                   if (step > 1) {
                     if (timer !== TIME_LIMIT_IN_SECONDS) {
                       Swal.fire({
